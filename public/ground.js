@@ -2,6 +2,8 @@
 // Titik asal model = pusat sasaran (kaki berada di -spec.cy), arah depan = -z seperti pesawat.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+const draco = new DRACOLoader().setDecoderPath('/addons/libs/draco/gltf/'); // model .glb dikompres Draco (tools/kompres-model.sh)
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 // Model 3D dinosaurus dari Sketchfab (public/models). Tinggi dalam meter; rotY memutar model agar kepala menghadap −z.
@@ -9,7 +11,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 const DINO_GLB = { trex: { file: 'dino_trex.glb', h: 75, rotY: Math.PI }, brachio: { file: 'dino_brachio.glb', h: 118, rotY: 0 }, tricera: { file: 'dino_tricera.glb', h: 50, rotY: Math.PI } };
 const dinoCache = new Map();
 const loadDino = (type) => {
-  if (!dinoCache.has(type)) dinoCache.set(type, new Promise((ok) => new GLTFLoader().load('/models/' + DINO_GLB[type].file, ok, undefined, () => ok(null))));
+  if (!dinoCache.has(type)) dinoCache.set(type, new Promise((ok) => new GLTFLoader().setDRACOLoader(draco).load('/models/' + DINO_GLB[type].file, ok, undefined, () => ok(null))));
   return dinoCache.get(type);
 };
 
@@ -75,7 +77,8 @@ export function buildGround(spec) {
     const mixer = new THREE.AnimationMixer(m);
     const clip = gltf.animations[0] && gltf.animations[0].clone();
     if (clip) { // gerakan berpindah tempat dari file dibuang: posisi diatur server, animasi hanya menggerakkan tubuh
-      clip.tracks = clip.tracks.filter((t) => !/\.(position|scale)$/.test(t.name));
+      const roots = new Set(); m.traverse((o) => { if (o.isBone && !(o.parent && o.parent.isBone)) roots.add(o.name); });
+      clip.tracks = clip.tracks.filter((t) => !(t.name.endsWith('.position') && roots.has(t.name.slice(0, -9)))); // hanya tulang akar
       mixer.clipAction(clip).play(); mixer.update(0.01);
     }
     holder.updateMatrixWorld(true);

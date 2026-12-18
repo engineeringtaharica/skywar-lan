@@ -22,7 +22,7 @@ const TILE_SOURCES = {
 const OVERPASS = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
 const MAX_BUILDINGS = 4000;
 
-const MIME = { '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 const ROOTS = { '/vendor/': path.join(__dirname, 'node_modules', 'three', 'build'), '/addons/': path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm') };
 const PUBLIC = path.join(__dirname, 'public');
 
@@ -103,8 +103,12 @@ const server = http.createServer(async (req, res) => {
     for (const [prefix, dir] of Object.entries(ROOTS)) if (rel.startsWith(prefix)) { root = dir; rel = rel.slice(prefix.length - 1); }
     const file = path.join(root, path.normalize(decodeURIComponent(rel)));
     if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
+    const st = await fs.promises.stat(file), etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const ext = path.extname(file), head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
+    // Browser menyimpan semua file; tiap kunjungan hanya bertanya "masih sama?" → jawaban 304 tanpa isi (hemat kuota ngrok),
+    // dan file yang diperbarui (git pull) langsung terunduh ulang.
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
     let data = await fs.promises.readFile(file);
-    const ext = path.extname(file), head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.glb' ? 'public, max-age=604800' : 'no-cache' };
     if (/\.(js|html|json|css|txt)$/.test(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) { data = zlib.gzipSync(data); head['Content-Encoding'] = 'gzip'; } // hemat kuota ngrok
     res.writeHead(200, head);
     res.end(data);
