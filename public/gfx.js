@@ -11,6 +11,7 @@ export const WEATHER = {
   cerah: { name: 'Cerah', elev: 46, turb: 2.5, ray: 1.1, fog: 0xb7cde6, far: 55000, clouds: 0.35, cloud: 0xffffff, sun: 6.5, amb: 2.2, exp: 0.55, rain: 0 },
   berawan: { name: 'Berawan', elev: 38, turb: 10, ray: 0.7, fog: 0xa7b1bc, far: 26000, clouds: 1, cloud: 0xc4c9cf, sun: 3.0, amb: 3.0, exp: 0.5, rain: 0 },
   hujan: { name: 'Hujan', elev: 32, turb: 18, ray: 0.35, fog: 0x7c858e, far: 8000, clouds: 1, cloud: 0x8a9097, sun: 1.2, amb: 2.8, exp: 0.5, rain: 1 },
+  pagi: { name: 'Pagi berkabut', elev: 9, turb: 6, ray: 1.8, fog: 0xc9c2b8, far: 18000, clouds: 0.45, cloud: 0xffe2c8, sun: 4.2, amb: 2.0, exp: 0.6, rain: 0 },
   senja: { name: 'Senja', elev: 4, turb: 5, ray: 2.6, fog: 0xd49b76, far: 40000, clouds: 0.5, cloud: 0xffc7a0, sun: 5.0, amb: 1.4, exp: 0.6, rain: 0 },
 };
 // detail = radius lapisan citra tajam [zoom 15, zoom 17] dalam petak
@@ -72,6 +73,15 @@ export function createGfx(renderer, scene, camera) {
   // laut: permukaan mengilap dengan riak bergerak, memantulkan langit dan matahari
   const seaN = waterNormal(); seaN.repeat.set(1700, 1700);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(600000, 600000), new THREE.MeshStandardMaterial({ color: 0x0e3f5c, roughness: 0.16, metalness: 0.05, normalMap: seaN, normalScale: new THREE.Vector2(0.4, 0.4) }));
+  const seaT = { value: 0 }; // air: dua lapis riak bergerak berlawanan (tidak terlihat berulang) + warna laut dalam/dangkal menurut sudut pandang
+  sea.material.onBeforeCompile = (sh) => {
+    sh.uniforms.seaT = seaT;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float seaT;')
+      .replace('#include <normal_fragment_maps>', `vec3 nA = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0, nB = texture2D(normalMap, vNormalMapUv * 0.27 + vec2(-seaT * 0.0011, seaT * 0.0017)).xyz * 2.0 - 1.0;
+vec3 mapN = normalize(vec3((nA.xy + nB.xy) * normalScale, nA.z * nB.z)); normal = normalize(tbn * mapN);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 3.0); diffuseColor.rgb = mix(diffuseColor.rgb * 0.75, diffuseColor.rgb * 1.6 + vec3(0.02, 0.06, 0.07), fres);`);
+  };
   sea.rotation.x = -Math.PI / 2; sea.position.y = -0.4; sea.receiveShadow = true; scene.add(sea);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(), envSky = new Sky(); envSky.scale.setScalar(10000); envScene.add(envSky);
@@ -134,7 +144,7 @@ export function createGfx(renderer, scene, camera) {
   // focus = posisi pesawat sendiri (pusat bayangan), vel = kecepatan kamera (untuk arah garis hujan)
   g.update = (dt, focus, vel) => {
     sky.position.copy(camera.position);
-    seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025;
+    seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025; seaT.value += dt;
     clouds.position.set(0, 0, 0);
     if (renderer.shadowMap.enabled) {
       const d = Math.max(90, Math.min(700, camera.position.distanceTo(focus) * 2.2)), c = sun.shadow.camera;
