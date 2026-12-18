@@ -103,6 +103,12 @@
   .tb { width: 13vmin; height: 13vmin; border-radius: 50%; background: #ffffff1c; border: 2px solid #ffffff55; display: grid; place-items: center; text-align: center; }
   .tb.on { background: #f0b23b88; }
   #tFire { right: 4vw; bottom: 8vh; width: 22vmin; height: 22vmin; background: #c0392b66; font-size: 3.4vmin; }
+  /* gaya modern: panel kaca buram, sudut membulat, aksen menyala */
+  .card, #menu .panel, #pause .card, #stats .card, #respawn .card { border-radius: 10px; backdrop-filter: blur(8px); box-shadow: 0 10px 40px #0008; }
+  button { border-radius: 6px; transition: transform .08s, background .15s, box-shadow .15s; }
+  button:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--acc), 0 0 14px #ffc24a55; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  select, input { border-radius: 6px; }
 </style>
 </head>
 <body>

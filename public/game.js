@@ -187,6 +187,7 @@ const onMsg = {
     const o = air.get(m.o); if (!o) return;
     const w = ALL[o.plane].weapons[m.w]; if (!w) return;
     const p = new V3().fromArray(m.p), d = new V3().fromArray(m.d);
+    if (w.type === 'gun' && Math.random() < 0.6) fireFx.add(p, fxT, 0.4); // kilatan moncong senjata
     if (w.type === 'bomb') bombs.push({ p, v: d.multiplyScalar(o.d.s), mine: false });
     else { const dist = p.distanceTo(camera.position); if (dist < 1500) snd.gun(w, (1 - dist / 1500) * 0.5); addTracer(p, d.multiplyScalar(w.speed + o.d.s), w.life, w.type === 'rocket', 0); }
   },
@@ -868,7 +869,7 @@ function effects(dt, t) {
   }
   if (doSmoke) for (const o of air.values()) { // kerusakan terlihat: asap tipis → asap tebal → terbakar
     if (!o.d.al || o.d.bt === 3) continue; const f = o.d.hp / ALL[o.plane].hp;
-    if (f < 0.7 && (f < 0.45 || Math.random() < 0.4)) puff(o.mesh.position, t, f < 0.45 ? 3 : 0);
+    if (f < 0.7 && (f < 0.45 || Math.random() < 0.4)) (f < 0.45 ? darkFx : smokeFx).add(o.mesh.position, t, f < 0.45 ? 3 : 0); // rusak berat: asap hitam
     if (f < 0.25 && Math.random() < 0.5) explode(_c.copy(o.mesh.position).clone(), 4 + Math.random() * 4);
   }
   fireAcc += dt; if (fireAcc > 0.12) { fireAcc = 0; for (const f of world.fires) puff(f, t, 30); } // asap bangunan hancur
