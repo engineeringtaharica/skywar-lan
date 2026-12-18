@@ -15,11 +15,11 @@ export const WEATHER = {
 };
 // detail = radius lapisan citra tajam [zoom 15, zoom 17] dalam petak
 export const QUALITY = {
-  hemat: { name: 'Hemat (HP / PC lama)', px: 0.6, shadow: 1024, clouds: 0, detail: [0, 0], lite: 1, far: 16000 }, // resolusi 60%, tanpa bayangan/efek/model 3D berat
-  rendah: { name: 'Rendah', px: 1, shadow: 1024, clouds: 0.4, detail: [0, 0] },
-  sedang: { name: 'Sedang', px: 1.5, shadow: 2048, clouds: 0.7, detail: [2, 0] },
-  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [3, 2] },
-  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [4, 3] },
+  hemat: { name: 'Hemat (HP / PC lama)', px: 0.6, shadow: 1024, clouds: 0, detail: [0, 0], lite: 1, far: 16000, trees: 0 }, // resolusi 60%, tanpa bayangan/efek/model 3D berat
+  rendah: { name: 'Rendah', px: 1, shadow: 1024, clouds: 0.4, detail: [0, 0], trees: 4000 },
+  sedang: { name: 'Sedang', px: 1.5, shadow: 2048, clouds: 0.7, detail: [2, 0], trees: 12000 },
+  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [3, 2], trees: 25000 },
+  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [4, 3], trees: 40000 },
 };
 // Sentuhan akhir sinematik: kontras, saturasi, dan vinyet
 const GradeShader = {
@@ -110,7 +110,7 @@ export function createGfx(renderer, scene, camera) {
     g.set = set;
     const wx = g.weather = WEATHER[set.weather] || WEATHER.cerah, q = QUALITY[set.quality] || QUALITY.sedang;
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
-    bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
+    g.trees = q.trees || 0; bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
     sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, 2.2);
     for (const s of [sky, envSky]) { const u = s.material.uniforms; u.turbidity.value = wx.turb; u.rayleigh.value = wx.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir); }

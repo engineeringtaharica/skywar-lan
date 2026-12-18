@@ -251,6 +251,34 @@ export function createWorld(scene) {
   };
 
   // Bangunan dikelompokkan menjadi tiga kelas dengan bahan berbeda: rumah/ruko, perkantoran, menara kaca
+  // Tanam pohon dari satu ubin citra satelit (dibaca kecil 64×64 piksel); batas jumlah mengikuti kualitas grafis
+  function treeAt() {}
+  const _tp = new THREE.Vector3();
+  function plantTrees(img, x0, z0, size, token) {
+    const max = w.treeMax || 0; if (!max || !img || treeAt.n >= max) return;
+    let data; try { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, 64, 64); data = cx.getImageData(0, 0, 64, 64).data; } catch { return; }
+    const lim = w.limit || ARENA, step = size / 64, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    const spots = [[], []];
+    for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
+      const o = (j * 64 + i) * 4, r = data[o], g = data[o + 1], b = data[o + 2];
+      if (!(g > r * 1.06 && g > b * 1.08 && g > 35 && g < 190)) continue; // hijau vegetasi, bukan air/atap/jalan
+      const per = g > r * 1.2 ? 3 : 1;
+      for (let k = 0; k < per; k++) {
+        const x = x0 + (i + Math.random()) * step, z = z0 + (j + Math.random()) * step;
+        if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+        if (Math.random() > Math.exp(-((x * x + z * z) / 3.2e7))) continue; // paling rapat di tengah peta (±5 km), tempat pertempuran
+        const h = w.height(x, z); if (h < 0.5 || w.near(_tp.set(x, h + 4, z), 6).size) continue; // tidak di laut, tidak menembus gedung
+        spots[Math.random() < 0.25 ? 1 : 0].push(x, h, z);
+      }
+    }
+    if (token !== w.token) return;
+    [treeAt.kit.broad, treeAt.kit.pine].forEach((geo, v) => {
+      const a = spots[v], n = Math.min(a.length / 3, max - treeAt.n, Math.ceil(max / 10)); if (n <= 0) return;
+      const im = new THREE.InstancedMesh(geo, treeAt.kit.mat, n);
+      for (let q = 0; q < n; q++) { const s = 0.8 + Math.random() * 0.9; Q.setFromAxisAngle(Y, Math.random() * 6.28); M.compose(P.set(a[q * 3], a[q * 3 + 1] - 0.3, a[q * 3 + 2]), Q, S.set(s, s * (0.85 + Math.random() * 0.4), s)); im.setMatrixAt(q, M); }
+      im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); treeAt.n += n; w.stats.trees = treeAt.n;
+    });
+  }
   function addBuildings(list) {
     const B = [0, 1, 2].map(() => ({ pos: [], col: [], uv: [] }));
     const ROOF = [[0.66, 0.36, 0.27], [0.58, 0.31, 0.24], [0.62, 0.6, 0.57], [0.5, 0.5, 0.5], [0.72, 0.42, 0.3]]; // genteng tanah liat dan beton
@@ -351,6 +379,7 @@ export function createWorld(scene) {
   // progress(teks, selesai) dipanggil selama pemuatan. Kegagalan sumber peta tidak menghentikan permainan.
   w.load = async (map, mapIdx, progress) => {
     const token = ++w.token;
+    treeAt.n = 0; w.stats && (w.stats.trees = 0);
     while (group.children.length) { const c = group.children.pop(); disposeObj(c); }
     w.labels = []; w.bases = []; w.fires = []; w.grid = null; structs = new Map(); cells = new Map(); blds = [];
     for (const key of [...dTiles.keys()]) dropDetail(key);
@@ -418,6 +447,7 @@ export function createWorld(scene) {
         if (token !== w.token) return tex.dispose();
         tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
         m.map = tex; m.color.set(0xffffff); m.needsUpdate = true; st.satOk++;
+        plantTrees(tex.image, w.ox + c.i * tile, w.oz + c.j * tile, tile, token);
       }, undefined, () => { st.satFail++; });
       else st.satFail++;
     }
