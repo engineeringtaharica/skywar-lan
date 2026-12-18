@@ -816,6 +816,9 @@ gl_FragColor = vec4(outgoingLight, diffuseColor.a);
 const smokeFx = makePuffs(1800, 0x8e8e8e, 13, 8, 9, 0.55, 0.55);
 const vaporFx = makePuffs(1400, 0xffffff, 3.2, 1.4, 0, 1.2, 0.5); // uap di ujung sayap saat menikung tajam
 const contrailFx = makePuffs(2400, 0xf4f6fa, 5, 14, 0, 0.35, 0.35); // jejak kondensasi di ketinggian
+const fireFx = makePuffs(900, 0xffb050, 10, 1.1, 8, 2.4, 0.95); // bola api ledakan
+const darkFx = makePuffs(1200, 0x3b3733, 18, 7, 7, 0.8, 0.65); // asap hitam ledakan
+let fxT = 0;
 function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
 const FL_MAX = 120, flares = [];
 const flGeo = new THREE.BufferGeometry(); flGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FL_MAX * 3), 3));
@@ -825,6 +828,8 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function explode(p, size) {
   const m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: HOT(6, 2.6, 0.6), transparent: true, depthWrite: false, fog: false }));
   m.position.copy(p); scene.add(m); booms.push({ m, t: 0, size });
+  const n = Math.min(28, 3 + size / 5), jit = Math.max(3, size * 0.6); // bola api + asap hitam yang mengembang
+  for (let i = 0; i < n; i++) { fireFx.add(p, fxT, jit); darkFx.add(p, fxT + 0.15, jit * 1.2); }
   if (size > 30) { const d = p.distanceTo(camera.position); if (d < 7000) snd.boom((1 - d / 7000) ** 2 * Math.min(1, size / 90)); }
 }
 let smokeAcc = 0, fireAcc = 0;
@@ -879,7 +884,7 @@ function effects(dt, t) {
       if (high && Math.random() < 0.5) { _c.set(sx * half * 0.3, -0.5, sp0.vis.len * 0.6).applyQuaternion(o.mesh.quaternion).add(o.mesh.position); contrailFx.add(_c, t, 0.8); }
     }
   }
-  smokeFx.update(t, dt); vaporFx.update(t, dt); contrailFx.update(t, dt);
+  fxT = t; fireFx.update(t, dt); darkFx.update(t, dt); smokeFx.update(t, dt); vaporFx.update(t, dt); contrailFx.update(t, dt);
   const fp = flGeo.attributes.position; n = 0;
   for (let i = flares.length - 1; i >= 0; i--) {
     const f = flares[i]; f.life -= dt;
