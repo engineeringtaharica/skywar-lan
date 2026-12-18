@@ -1,0 +1,23 @@
+--- sim.js
++++ sim.js
+@@ -1,5 +1,5 @@
+ 'use strict';
+ // Logika permainan (wasit). Tidak bergantung pada jaringan agar bisa diuji.
+-const { PLANES, ALL, MAPS, planeIndex, pointOf, structHp, ARENA, REARM, MAX_BOTS, MODES, ERAS, CTF, DM, TIMES, RACE, raceRings, groundUnits, BOSS, flagSites } = require('./public/shared.js');
++const { PLANES, ALL, MAPS, planeIndex, pointOf, structHp, ARENA, REARM, MAX_BOTS, MODES, ERAS, CTF, DM, TIMES, RACE, raceRings, groundUnits, BOSS, loadAmmo, flagSites } = require('./public/shared.js');
+ 
+ const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+@@ -414,5 +414,5 @@
+       if (c.role === 'copilot') leaveSeat(c);
+       c.name = cleanName(m.name); c.team = m.team && cfg.mode !== 'boss' ? 1 : 0; c.role = 'pilot';
+-      arm(c, pi); waiting = false;
++      arm(c, pi); waiting = false; c.lo = m.lo; c.ammo = loadAmmo(PLANES[pi], m.lo); // muatan pilihan pemain
+       setPose(c, m.p, m.q, clamp(+m.s || 0, 0, 800));
+       if (c.crew && PLANES[pi].crew < 2) ejectCrew(c, 'Pilot berganti ke pesawat kursi tunggal');
+@@ -492,5 +492,5 @@
+       if (Math.hypot(a.p[0] - bp[0], a.p[2] - bp[1]) > REARM.radius * 1.6) return;
+       const sp = ALL[a.plane];
+-      a.ammo = sp.weapons.map((w) => w.ammo); a.flares = sp.flares; a.hp = sp.hp; a.rearmAt = now();
++      a.ammo = loadAmmo(sp, a.lo); a.flares = sp.flares; a.hp = sp.hp; a.rearmAt = now();
+       for (const id of [a.id, a.crew]) if (id) sendTo(id, { t: 'rearm' });
+       broadcast({ t: 'note', text: `${a.name} mengisi ulang di ${base.n}` });

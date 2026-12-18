@@ -338,23 +338,23 @@ test('balapan: cincin berurutan, semua saling bermusuhan, yang pertama menyelesa
   const end = out.find((m) => m.t === 'end'); assert.ok(end && end.solo && /P1/.test(end.text)); assert.strictEqual(end.stats[0].c, 10);
 });
 
-test('meriam pertahanan udara: hanya menembak lawan', () => {
+test('penjaga darat: dinosaurus menyembur api ke pesawat di dekatnya, meriam hanya menembak lawan, keduanya bisa dihancurkan', () => {
   const { g, out, adv, run, spawn } = setup();
-  g.join(1); g.msg(1, { t: 'cfg', map: 0, mode: 'bots', bots: [0, 0] }); const a = spawn(1, 0, 'f16'); adv(5000);
-  const gs = [...g.ents.values()].filter((e) => e.bot === 3), mine = gs.find((e) => e.team === 0), foe = gs.find((e) => e.team === 1);
-  assert.strictEqual(gs.length, 8, 'mode bot: 8 meriam pertahanan udara, tanpa dinosaurus');
-  g.msg(1, { t: 'gh', id: foe.id, y: 30 }); assert.strictEqual(foe.gy, 30);
+  g.join(1); const a = spawn(1, 0, 'f16'); adv(5000);
+  const gs = [...g.ents.values()].filter((e) => e.bot === 3), dino = gs.find((e) => e.team === 2), mine = gs.find((e) => e.team === 0), foe = gs.find((e) => e.team === 1);
+  assert.strictEqual(gs.length, 11);
+  g.msg(1, { t: 'gh', id: dino.id, y: 30 }); assert.strictEqual(dino.gy, 30);
   const at = (e, up) => g.msg(1, { t: 'st', p: [e.p[0] + 200, e.p[1] + up, e.p[2]], q: [0, 0, 0, 1], s: 150, th: 80 });
   at(mine, 500); run(3); assert.ok(!out.some((m) => m.t === 'gfx' && m.f === mine.id), 'meriam tim sendiri tidak menembak'); a.hp = 130;
+  at(dino, 100); run(2); assert.ok(a.hp < 130, 'api dinosaurus melukai'); assert.ok(out.some((m) => m.t === 'gfx' && m.k === 1 && m.f === dino.id));
   a.hp = 130; let n = 0; while (a.alive && !out.some((m) => m.t === 'gfx' && m.f === foe.id) && n++ < 100) { at(foe, 300); run(0.1); }
   assert.ok(out.some((m) => m.t === 'gfx' && m.f === foe.id), 'meriam lawan menembak');
 });
 
-test('mode bos: semua pilot satu tim, tiga dinosaurus bos menyembur api; semua tumbang → pilot menang', () => {
+test('mode bos: semua pilot satu tim, hanya satu dinosaurus bos; bos tumbang → pilot menang', () => {
   const { g, out, adv, run, spawn } = setup();
   g.join(1); g.join(2); g.msg(1, { t: 'cfg', map: 0, mode: 'boss', bots: [0, 0] });
-  const gs = [...g.ents.values()].filter((e) => e.bot === 3); assert.strictEqual(gs.length, 3); assert.deepStrictEqual(gs.map((e) => e.hp), [4000, 3500, 3000]);
-  for (const d of gs.slice(1)) d.hp = 0.5, d.alive = false; // dua bos sudah tumbang, uji yang terakhir
+  const gs = [...g.ents.values()].filter((e) => e.bot === 3); assert.strictEqual(gs.length, 1); assert.strictEqual(gs[0].hp, 6000);
   const a = spawn(1, 0, 'f16'), b = spawn(2, 1, 'f16'); adv(5000); assert.strictEqual(b.team, 0, 'semua pilot tim yang sama');
   gs[0].hp = 1; g.msg(1, { t: 'st', p: [gs[0].p[0], gs[0].p[1], gs[0].p[2] + 400], q: [0, 0, 0, 1], s: 100, th: 80 });
   const from = [gs[0].p[0], gs[0].p[1], gs[0].p[2] + 400];
