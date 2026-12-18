@@ -92,6 +92,27 @@ function facadeTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 // Peta normal butiran halus agar tanah tidak tampak licin dari dekat
+
+// Detail tanah saat terbang rendah: citra satelit buram dari dekat, jadi kartu grafis menambahkan butiran
+// (rumput/tanah) dan warna batu di lereng curam. Hanya terlihat dalam ±3 km dari kamera; tanpa tekstur tambahan.
+function groundDetail(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWPos; varying vec3 vWNrm;
+float gdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gdH(i), gdH(i + vec2(1, 0)), f.x), mix(gdH(i + vec2(0, 1)), gdH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{ float gdD = distance(vWPos, cameraPosition), gdF = 1.0 - smoothstep(500.0, 3000.0, gdD);
+  float n1 = gdN(vWPos.xz * 0.4), n2 = gdN(vWPos.xz * 0.06), n3 = gdN(vWPos.xz * 2.1);
+  float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
+  diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF); }`);
+  };
+  return m;
+}
 function grainNormal() {
   const N = 128, h = new Float32Array(N * N), c = document.createElement('canvas'); c.width = c.height = N;
   for (let i = 0; i < N * N; i++) h[i] = Math.random();
@@ -152,7 +173,7 @@ export function createWorld(scene) {
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) pos.setY(i, surf(x0 + size / 2 + pos.getX(i), z0 + size / 2 + pos.getZ(i)) + L.lift);
         geo.computeVertexNormals();
-        const mat = new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3) });
+        const mat = groundDetail(new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3) }));
         const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x0 + size / 2, 0, z0 + size / 2); mesh.visible = false; mesh.receiveShadow = true; mesh.renderOrder = li + 1;
         const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
         if (w.proj.synthetic) { mat.map = city.paint(x0, z0, size, 512); mesh.visible = true; w.stats.detail++; }
@@ -255,18 +276,38 @@ export function createWorld(scene) {
     const B = [0, 1, 2].map(() => ({ pos: [], col: [], uv: [] }));
     const ROOF = [[0.66, 0.36, 0.27], [0.58, 0.31, 0.24], [0.62, 0.6, 0.57], [0.5, 0.5, 0.5], [0.72, 0.42, 0.3]]; // genteng tanah liat dan beton
     list.forEach((b, idx) => {
-      const n = (b.length - 1) / 2;
+      const meta = typeof b[1] === 'string' ? b[1].split('|') : [], off = meta.length ? 2 : 1; // data baru: [tinggi, "jenis|atap|dinding|atap", titik...]
+      const [kind = '', roofShape = '', wallHex = '', roofHex = ''] = meta;
+      const n = (b.length - off) / 2;
       if (n < 3) return;
       let pts = [], cx = 0, cz = 0;
-      for (let i = 0; i < n; i++) { pts.push(new THREE.Vector2(b[1 + i * 2], b[2 + i * 2])); cx += pts[i].x / n; cz += pts[i].y / n; }
+      for (let i = 0; i < n; i++) { pts.push(new THREE.Vector2(b[off + i * 2], b[off + 1 + i * 2])); cx += pts[i].x / n; cz += pts[i].y / n; }
       if (THREE.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
       const area = Math.abs(THREE.ShapeUtils.area(pts)), hgt = b[0], cls = hgt > 60 ? 2 : hgt > 14 ? 1 : 0, o = B[cls];
       const push = (x, y, z, c, s, u, v) => { o.pos.push(x, y, z); o.col.push(c[0] * s, c[1] * s, c[2] * s); o.uv.push(u, v); };
       const base = w.height(cx, cz) - 2, top = base + 2 + hgt, v0 = o.pos.length / 3;
       const rnd = (Math.abs(cx * 7.3 + cz * 3.1) % 100) / 100, shade = 0.7 + rnd * 0.3;
-      const wall = cls === 2 ? [0.85 + rnd * 0.15, 0.95, 1] : cls === 1 ? [1, 0.98 - rnd * 0.08, 0.95 - rnd * 0.12] : [1, 1 - rnd * 0.1, 0.96 - rnd * 0.2];
-      const roof = cls === 0 ? ROOF[Math.floor(rnd * 4.99)] : cls === 1 ? [0.55, 0.55, 0.54] : [0.36, 0.4, 0.44];
-      for (const t of THREE.ShapeUtils.triangulateShape(pts, [])) for (const k of [t[0], t[2], t[1]]) push(pts[k].x, top, pts[k].y, roof, cls === 0 ? shade * 1.5 : shade * 1.3, 0.01, 0.01);
+      const hex = (h) => [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255].map((v) => Math.min(1.25, v * 1.35));
+      let wall = cls === 2 ? [0.85 + rnd * 0.15, 0.95, 1] : cls === 1 ? [1, 0.98 - rnd * 0.08, 0.95 - rnd * 0.12] : [1, 1 - rnd * 0.1, 0.96 - rnd * 0.2];
+      let roof = cls === 0 ? ROOF[Math.floor(rnd * 4.99)] : cls === 1 ? [0.55, 0.55, 0.54] : [0.36, 0.4, 0.44];
+      if (kind === 'i') { wall = [0.78, 0.82, 0.86]; roof = [0.7 + rnd * 0.1, 0.72 + rnd * 0.1, 0.74]; } // pabrik/gudang: seng abu-abu
+      else if (kind === 'r') { wall = [1, 0.98, 0.92]; roof = [0.3, 0.52, 0.44]; } // tempat ibadah: dinding putih, kubah hijau
+      if (wallHex) wall = hex(wallHex);
+      if (roofHex) roof = hex(roofHex);
+      // Atap: rumah kecil beratap limas (genteng), tempat ibadah berkubah, sisanya datar
+      const small = area < 700 && hgt < 15, pitched = roofShape === 'p' || (small && roofShape !== 'f' && (kind === 'h' || kind === '' && cls === 0));
+      const rs = cls === 0 ? shade * 1.5 : shade * 1.3, tris = THREE.ShapeUtils.triangulateShape(pts, []);
+      if (pitched) {
+        const rise = Math.min(7, 0.38 * Math.sqrt(area));
+        for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; push(p.x, top, p.y, roof, rs, 0.01, 0.01); push(cx, top + rise, cz, roof, rs * 1.08, 0.01, 0.01); push(q.x, top, q.y, roof, rs, 0.01, 0.01); }
+      } else for (const t of tris) for (const k of [t[0], t[2], t[1]]) push(pts[k].x, top, pts[k].y, roof, rs, 0.01, 0.01);
+      if (roofShape === 'd' || (kind === 'r' && area > 150)) { // kubah setengah bola di tengah atap
+        const R = Math.min(18, Math.sqrt(area / Math.PI) * 0.55), SEG = 10, ring = (i, j) => { const a = j / SEG * Math.PI * 2, e = i / 4 * Math.PI / 2; return [cx + Math.cos(a) * Math.cos(e) * R, top + Math.sin(e) * R, cz + Math.sin(a) * Math.cos(e) * R]; };
+        for (let i = 0; i < 4; i++) for (let j = 0; j < SEG; j++) {
+          const a = ring(i, j), bq = ring(i, j + 1), c = ring(i + 1, j + 1), d = ring(i + 1, j);
+          for (const v of [a, c, bq, a, d, c]) push(v[0], v[1], v[2], roof, shade * 1.4, 0.01, 0.01);
+        }
+      }
       const bay = cls === 2 ? 3.2 : cls === 1 ? 5 : 4.2, floor = cls === 2 ? 3.6 : 3.4;
       for (let i = 0; i < n; i++) {
         const p = pts[i], q = pts[(i + 1) % n], len = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / bay)), vt = Math.max(1, Math.round((top - base) / floor));
@@ -408,7 +449,7 @@ export function createWorld(scene) {
       const pos = geo.attributes.position;
       for (let b = 0; b <= SEG; b++) for (let a = 0; a <= SEG; a++) pos.setY(b * (SEG + 1) + a, grid[(c.j * SEG + b) * G + c.i * SEG + a]);
       geo.computeVertexNormals(); // bayangan lereng
-      const m = new THREE.MeshLambertMaterial({ color: 0x5c7a58 });
+      const m = groundDetail(new THREE.MeshLambertMaterial({ color: 0x5c7a58 }));
       const tm = new THREE.Mesh(geo, m);
       tm.position.set(w.ox + (c.i + 0.5) * tile, 0, w.oz + (c.j + 0.5) * tile);
       tm.receiveShadow = true;

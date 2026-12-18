@@ -22,7 +22,7 @@ const TILE_SOURCES = {
 const OVERPASS = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
 const MAX_BUILDINGS = 4000;
 
-const MIME = { '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME = { '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 const ROOTS = { '/vendor/': path.join(__dirname, 'node_modules', 'three', 'build'), '/addons/': path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm') };
 const PUBLIC = path.join(__dirname, 'public');
 
@@ -62,14 +62,23 @@ function simplifyBuildings(map, osm) {
     if (area < 60) continue;
     let h = parseFloat(tags.height) || parseFloat(tags['building:levels']) * 3.3 || 9;
     h = Math.max(4, Math.min(450, h));
-    out.push({ w: area * h, row: [Math.round(h), ...pts.flat().map((v) => Math.round(v * 10) / 10)] });
+    // Ciri bangunan dari OSM: jenis | bentuk atap | warna dinding | warna atap (dipakai klien untuk atap & warna yang lebih nyata)
+    const bt = tags.building || '', am = tags.amenity || '';
+    const kind = /mosque|church|temple|chapel|cathedral|shrine/.test(bt) || am === 'place_of_worship' ? 'r'
+      : /^(house|residential|detached|semidetached_house|terrace|bungalow|hut)$/.test(bt) ? 'h'
+      : /industrial|warehouse|factory|manufacture|hangar/.test(bt) ? 'i' : /commercial|retail|office|hotel|supermarket/.test(bt) ? 'c' : '';
+    const rs = tags['roof:shape'] || '', roof = /gabled|hipped|pyramidal|half-hipped|gambrel|mansard/.test(rs) ? 'p' : /dome|onion/.test(rs) ? 'd' : rs === 'flat' ? 'f' : '';
+    const meta = [kind, roof, colorHex(tags['building:colour']), colorHex(tags['roof:colour'])].join('|');
+    out.push({ w: area * h, row: [Math.round(h), meta, ...pts.flat().map((v) => Math.round(v * 10) / 10)] });
   }
   out.sort((a, b) => b.w - a.w);
   return out.slice(0, MAX_BUILDINGS).map((o) => o.row);
 }
+const NAMED = { white: 'f2f2ee', grey: '9a9a96', gray: '9a9a96', red: 'a8402f', brown: '7a5236', orange: 'c8743c', yellow: 'd9c27a', beige: 'd8c8a8', blue: '4a6a94', green: '5d7a52', black: '303030', silver: 'c0c0c0', tan: 'c9a97c', pink: 'd99a9a' };
+const colorHex = (c) => { if (!c) return ''; c = String(c).toLowerCase().trim(); if (NAMED[c]) return NAMED[c]; const m = c.match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/); return m ? (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]) : ''; };
 function getBuildings(idx) {
   const map = MAPS[idx];
-  return cached(path.join(CACHE, 'buildings', map.id + '.json'), async () => {
+  return cached(path.join(CACHE, 'buildings', map.id + '-v2.json'), async () => { // v2: dengan jenis, bentuk atap dan warna
     const a = `${map.lat},${map.lon}`;
     const q = `[out:json][timeout:50];(way["building"]["height"](around:7000,${a});way["building"]["building:levels"](around:7000,${a});way["building"](around:1800,${a}););out geom 12000;`;
     const buf = await download(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 70000 });
@@ -103,8 +112,12 @@ const server = http.createServer(async (req, res) => {
     for (const [prefix, dir] of Object.entries(ROOTS)) if (rel.startsWith(prefix)) { root = dir; rel = rel.slice(prefix.length - 1); }
     const file = path.join(root, path.normalize(decodeURIComponent(rel)));
     if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
+    const st = await fs.promises.stat(file), etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const ext = path.extname(file), head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag };
+    // Browser menyimpan semua file; tiap kunjungan hanya bertanya "masih sama?" → jawaban 304 tanpa isi (hemat kuota ngrok),
+    // dan file yang diperbarui (git pull) langsung terunduh ulang.
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
     let data = await fs.promises.readFile(file);
-    const ext = path.extname(file), head = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.glb' ? 'public, max-age=604800' : 'no-cache' };
     if (/\.(js|html|json|css|txt)$/.test(ext) && /gzip/.test(req.headers['accept-encoding'] || '')) { data = zlib.gzipSync(data); head['Content-Encoding'] = 'gzip'; } // hemat kuota ngrok
     res.writeHead(200, head);
     res.end(data);
