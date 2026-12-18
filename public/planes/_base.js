@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-const draco = new DRACOLoader().setDecoderPath('/addons/libs/draco/gltf/'); // model .glb dikompres Draco (tools/kompres-model.sh)
 
 const glbCache = new Map();
 const boxCache = new WeakMap();
@@ -34,7 +32,7 @@ function exactBoxOf(root, objects) {
 
 export function loadGlbAsset(key, file, spec, cfg) {
   if (!glbCache.has(key)) {
-    glbCache.set(key, new GLTFLoader().setDRACOLoader(draco).loadAsync(`/models/${file}`).then((gltf) => {
+    glbCache.set(key, new GLTFLoader().loadAsync(`/models/${file}`).then((gltf) => {
       const m = gltf.scene;
       m.updateMatrixWorld(true);
       const box = exactBoxOf(m, [m]);
