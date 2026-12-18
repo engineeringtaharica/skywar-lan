@@ -157,7 +157,7 @@ function applyCfg(c) {
   if (cfg.mode !== 'pvp') { $('botA').value = cfg.bots[0]; $('botB').value = cfg.bots[1]; }
   if (!mapChanged) { world.restoreAll(); for (const k of pendingDead) world.destroy(k); pendingDead = []; return; }
   $('deploy').disabled = true;
-  world.load(map, cfg.map, (text, final) => {
+  world.treeMax = gfx.trees; world.load(map, cfg.map, (text, final) => {
     $('load').textContent = text; $('load').classList.toggle('hidden', !text);
     if (world.grid) $('deploy').disabled = false;
     if (final) { $('deploy').disabled = false; for (const k of pendingDead) world.destroy(k); pendingDead = []; if (text) setTimeout(() => $('load').classList.add('hidden'), 6000); }
@@ -785,10 +785,38 @@ const TR_MAX = 400, tracers = [];
 const trGeo = new THREE.BufferGeometry(); trGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TR_MAX * 6), 3));
 const trLines = new THREE.LineSegments(trGeo, new THREE.LineBasicMaterial({ color: HOT(5, 3.6, 1.2), fog: false })); trLines.frustumCulled = false; scene.add(trLines);
 function addTracer(p, v, life, rocket, dmg) { if (tracers.length < TR_MAX) tracers.push({ p, v, life, rocket, dmg }); }
-const SM = 1800, smBirth = new Float32Array(SM); let smI = 0;
-const smGeo = new THREE.BufferGeometry(); smGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SM * 3).fill(-1e6), 3));
-const smoke = new THREE.Points(smGeo, new THREE.PointsMaterial({ color: 0x9a9a9a, size: 11, transparent: true, opacity: 0.4, depthWrite: false })); smoke.frustumCulled = false; scene.add(smoke);
-function puff(p, t, jit = 0) { smGeo.attributes.position.setXYZ(smI, p.x + (Math.random() - 0.5) * jit, p.y + Math.random() * jit, p.z + (Math.random() - 0.5) * jit); smBirth[smI] = t; smI = (smI + 1) % SM; }
+// Partikel lembut (asap, uap ujung sayap, jejak kondensasi): bulat berpinggiran halus, membesar dan memudar sesuai umur
+function makePuffs(max, color, size, life, rise, grow, opacity) {
+  const birth = new Float32Array(max).fill(-1e9), geo = new THREE.BufferGeometry(); let i0 = 0;
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3).fill(-1e6), 3));
+  geo.setAttribute('birth', new THREE.BufferAttribute(birth, 1));
+  const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false });
+  const u = { uT: { value: 0 } };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = u.uT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+attribute float birth; uniform float uT; varying float vA;`)
+      .replace('gl_PointSize = size;', `float age = uT - birth; vA = clamp(1.0 - age / ${life.toFixed(1)}, 0.0, 1.0); gl_PointSize = size * (1.0 + age * ${grow.toFixed(2)});`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying float vA;`)
+      .replace('#include <premultiplied_alpha_fragment>', `float rr = length(gl_PointCoord - 0.5) * 2.0; diffuseColor.a *= vA * (1.0 - smoothstep(0.35, 1.0, rr)); if (diffuseColor.a < 0.01) discard;
+gl_FragColor = vec4(outgoingLight, diffuseColor.a);
+#include <premultiplied_alpha_fragment>`);
+  };
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+  return {
+    add(p, t, jit = 0) { geo.attributes.position.setXYZ(i0, p.x + (Math.random() - 0.5) * jit, p.y + Math.random() * jit, p.z + (Math.random() - 0.5) * jit); birth[i0] = t; i0 = (i0 + 1) % max; },
+    update(t, dt) {
+      u.uT.value = t; const ps = geo.attributes.position;
+      for (let i = 0; i < max; i++) if (birth[i] > -1e8) { if (t - birth[i] > life) { ps.setY(i, -1e6); birth[i] = -1e9; } else if (rise) ps.setY(i, ps.getY(i) + dt * rise); }
+      ps.needsUpdate = true; geo.attributes.birth.needsUpdate = true;
+    },
+  };
+}
+const smokeFx = makePuffs(1800, 0x8e8e8e, 13, 8, 9, 0.55, 0.55);
+const vaporFx = makePuffs(1400, 0xffffff, 3.2, 1.4, 0, 1.2, 0.5); // uap di ujung sayap saat menikung tajam
+const contrailFx = makePuffs(2400, 0xf4f6fa, 5, 14, 0, 0.35, 0.35); // jejak kondensasi di ketinggian
+function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
 const FL_MAX = 120, flares = [];
 const flGeo = new THREE.BufferGeometry(); flGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FL_MAX * 3), 3));
 const flPts = new THREE.Points(flGeo, new THREE.PointsMaterial({ color: HOT(8, 6, 2.5), size: 5, fog: false, depthWrite: false })); flPts.frustumCulled = false; scene.add(flPts);
@@ -839,9 +867,19 @@ function effects(dt, t) {
     if (f < 0.25 && Math.random() < 0.5) explode(_c.copy(o.mesh.position).clone(), 4 + Math.random() * 4);
   }
   fireAcc += dt; if (fireAcc > 0.12) { fireAcc = 0; for (const f of world.fires) puff(f, t, 30); } // asap bangunan hancur
-  const sp = smGeo.attributes.position;
-  for (let i = 0; i < SM; i++) if (smBirth[i]) { const age = t - smBirth[i]; if (age > 8) { sp.setY(i, -1e6); smBirth[i] = 0; } else sp.setY(i, sp.getY(i) + dt * 9); }
-  sp.needsUpdate = true;
+  for (const o of air.values()) { // uap ujung sayap (tikungan tajam) dan jejak kondensasi (di atas 7 km)
+    if (!o.d.al || o.d.bt === 3 || !o.mesh.visible) continue;
+    const sp0 = ALL[o.plane], mine = o === air.get(me.air) && ctrl, half = sp0.vis.span * 0.48;
+    const g = mine ? Math.abs(fd.g || 1) : 1, fast = o.d.s > (sp0.kind === 'jet' ? 230 : 150);
+    const wing = g > 4.5 && fast, high = o.mesh.position.y > 7000;
+    if (!wing && !high) continue;
+    for (const sx of [-1, 1]) {
+      _c.set(sx * half, 0, sp0.vis.len * 0.1).applyQuaternion(o.mesh.quaternion).add(o.mesh.position);
+      if (wing && Math.random() < 0.8) vaporFx.add(_c, t, 0.6);
+      if (high && Math.random() < 0.5) { _c.set(sx * half * 0.3, -0.5, sp0.vis.len * 0.6).applyQuaternion(o.mesh.quaternion).add(o.mesh.position); contrailFx.add(_c, t, 0.8); }
+    }
+  }
+  smokeFx.update(t, dt); vaporFx.update(t, dt); contrailFx.update(t, dt);
   const fp = flGeo.attributes.position; n = 0;
   for (let i = flares.length - 1; i >= 0; i--) {
     const f = flares[i]; f.life -= dt;
@@ -1330,7 +1368,7 @@ function frame(now) {
   effects(dt, tsec);
   snd.engine(spec, ctrl ? sim.thr : e ? e.d.th / 100 : 0.6, active ? curSpeed() : 0, active && !menuOpen, me.view === 'cockpit');
   if (!active || paused) snd.seeker(0);
-  world.detail = gfx.detail; world.updateDetail(dt, camera.position); world.animate(dt);
+  world.detail = gfx.detail; world.treeMax = gfx.trees; world.updateDetail(dt, camera.position); world.animate(dt);
   readPad(performance.now());
   $('touch').classList.toggle('hidden', !(touchOn() && !menuOpen && me.role !== 'menu')); if (touchOn()) $('tThrFill').style.height = (sim.on ? sim.thr : touch.thr) * 100 + '%';
   fpsN++; fpsT += dt; if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsN = fpsT = 0; if (!menuOpen && !paused) { if (fps < 45 && gfx.dyn > 0.5) gfx.setDyn(gfx.dyn - 0.1); else if (fps > 58 && gfx.dyn < 1) gfx.setDyn(gfx.dyn + 0.05); } } // resolusi otomatis
