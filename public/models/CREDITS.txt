@@ -1,0 +1,12 @@
+Model 3D yang diuji dengan game ini (diunduh pemilik server dari Sketchfab; file tidak disertakan)
+===========================================================================================
+p51.glb   "P-51 Mustang" — UlissesVinicios — CC-BY-4.0 — https://sketchfab.com/3d-models/p-51-mustang-36f0f3e71d2a4c18b479db1ae8f9e7a7
+spit.glb  "Spitfire F Mk IX (War Thunder)" — KojfDiscord — CC-BY-4.0 — https://sketchfab.com/3d-models/spitfire-f-mk-ix-war-thunder-711a88c98f624016894b27d241864eb5
+bf109.glb "BF 109 - Messerschmitt" — GRIP420 — CC-BY-NC-4.0 (bukan untuk komersial) — https://sketchfab.com/3d-models/bf-109-messerschmitt-7d1527e1eace417a9dbf54f45782684e
+zero.glb  "A6M Zero Low Poly" — Waroxed — CC-BY-4.0 — https://sketchfab.com/3d-models/a6m-zero-low-poly-38311e82157449448f703b53648614a5
+f86.glb   "F-86F-2 Sabre (Custom) (War Thunder)" — KojfDiscord — CC-BY-4.0 — https://sketchfab.com/3d-models/f-86f-2-sabre-custom-war-thunder-43e77e055908461aa2005ab9009305ed
+mig21.glb "MIG-21 Fishbed - cold war era fighter - free" — NETRUNNER_pl — CC-BY-4.0 — https://sketchfab.com/3d-models/mig-21-fishbed-cold-war-era-fighter-free-18927e007c3b47ed9e676f88b4adb578
+f4.glb    "F-4E Kurnass with AGM-62A Walleye I" — Jeyhun1985 — CC-BY-4.0 — https://sketchfab.com/3d-models/f-4e-kurnass-with-agm-62a-walleye-i-1d523217d9a94884a1bab4d50995f361
+f16.glb   "F16-C Falcon" — Carlos.Maciel — CC-BY-4.0 — https://sketchfab.com/3d-models/f16-c-falcon-4bc2ff75dc584af2afd0aa6bd8b79015
+su30.glb  "Su-30MK2 with Kh-59M" — Jeyhun1985 — CC-BY-4.0 — https://sketchfab.com/3d-models/su-30mk2-with-kh-59m-d7dd73091bd3499ca0f6a1d079074bf2
+f22.glb   dari f22-raptor.zip (source/F152.glb) — pembuat dan lisensi tidak tercantum di dalam file; lihat halaman unduhannya

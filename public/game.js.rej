@@ -1,0 +1,52 @@
+--- public/game.js
++++ public/game.js
+@@ -69,5 +68,5 @@
+ let snap = null, cfg = { map: 0, mode: 'pvp', bots: [0, 0], era: 'all' }, roomCode = '', hostId = 0, pendingDead = [];
+ const me = { id: 0, role: 'menu', air: 0, dead: false, deadAt: 0, sel: 0, view: 'chase', spawnT: 0, team: 0, plane: 0 };
+-const sim = { p: new V3(), q: new Quat(), speed: 0, thr: 0.8, on: false, gear: false, ground: false, flap: false, thrE: 0.8, fuel: 1, heat: 0, hot: 0, eng: 0, wing: 0, noFuel: 0 };
++const sim = { p: new V3(), q: new Quat(), speed: 0, thr: 0.8, on: false, gear: false, ground: false, flap: false, thrE: 0.8 };
+ const stick = { pitch: 0, roll: 0, yaw: 0 };
+ const look = { yaw: 0, pitch: 0, drag: false };
+@@ -178,5 +177,5 @@
+   eject(m) { toMenuLocal(m.why); },
+   dec(m) { notice(`Flare berhasil — ${m.n} misil terkecoh`, 3); blip(660, 0.15, 'sine', 0.08); },
+-  rearm() { const sp = mySpec(); if (sp) localAmmo = loadAmmo(sp, selLo); Object.assign(sim, { fuel: 1, heat: 0, hot: 0, eng: 0, wing: 0, noFuel: 0 }); rearm.wait = REARM.cooldown; rearm.prog = 0; notice('Amunisi dan flare terisi, pesawat diperbaiki.', 4); blip(520, 0.12, 'sine', 0.1); blip(780, 0.2, 'sine', 0.1); },
++  rearm() { const sp = mySpec(); if (sp) localAmmo = sp.weapons.map((w) => w.ammo); rearm.wait = REARM.cooldown; rearm.prog = 0; notice('Amunisi dan flare terisi, pesawat diperbaiki.', 4); blip(520, 0.12, 'sine', 0.1); blip(780, 0.2, 'sine', 0.1); },
+   f(m) {
+     const o = air.get(m.o); if (!o) return;
+@@ -375,7 +310,7 @@
+   sim.speed = sp.max * 0.7; sim.thr = 0.8; sim.on = true; sim.gear = false; sim.ground = false; sim.flap = false; sim.thrE = 0.8; fd.ok = false;
+   Object.assign(me, { role: 'pilot', air: me.id, dead: false, plane: selPlane, team: selTeam, sel: 0, spawnT: performance.now() });
+-  localAmmo = loadAmmo(sp, selLo); cool.fill(0); Object.assign(sim, { fuel: 1, heat: 0, hot: 0, eng: 0, wing: 0, noFuel: 0 }); $('respawn').classList.add('hidden'); kc = null; lock.id = 0; look.yaw = look.pitch = 0;
++  localAmmo = sp.weapons.map((w) => w.ammo); cool.fill(0); lock.id = 0; look.yaw = look.pitch = 0;
+   aim.yaw = yaw0; aim.pitch = 0; grab();
+-  send({ t: 'spawn', lo: selLo, name: pilotName(), team: selTeam, plane: selPlane, p: sim.p.toArray(), q: sim.q.toArray(), s: sim.speed });
++  send({ t: 'spawn', name: pilotName(), team: selTeam, plane: selPlane, p: sim.p.toArray(), q: sim.q.toArray(), s: sim.speed });
+   closeMenu();
+ }
+@@ -578,16 +510,8 @@
+   const prop = spec.kind !== 'jet', modern = spec.eraKey === 'modern';
+   const stall = spec.stall * (sim.flap ? 0.82 : 1);
+-  const stiff = 1 - (prop ? spec.stiff ?? 0.5 : modern ? 0.12 : 0.3) * clamp((sim.speed - spec.max * 0.7) / (spec.max * 0.45), 0, 1);
+-  const eff = clamp(sim.speed / (stall * 1.8), 0.2, 1) * stiff * loadFactor(spec, localAmmo); // muatan berat = kurang lincah
++  const stiff = 1 - (prop ? 0.5 : modern ? 0.12 : 0.3) * clamp((sim.speed - spec.max * 0.7) / (spec.max * 0.45), 0, 1);
++  const eff = clamp(sim.speed / (stall * 1.8), 0.2, 1) * stiff;
+   if (sim.flap && sim.speed > spec.stall * 2.6) { sim.flap = false; notice('Flap dinaikkan otomatis — terlalu cepat', 2); }
+   sim.thrE += clamp(sim.thr - sim.thrE, -1, 1) * Math.min(1, dt * (prop ? 2.2 : 0.7)); // mesin jet butuh waktu menaikkan putaran
+-  // Bahan bakar dan suhu mesin: gas penuh 14 menit (baling-baling) / 9 menit (jet); afterburner (gas > 95%) 3× lebih boros
+-  const ab = !prop && sim.thr > 0.95;
+-  sim.fuel = Math.max(0, sim.fuel - dt * (0.15 + sim.thrE) / 1.15 * (ab ? 3 : 1) / ((prop ? 14 : 9) * 60));
+-  sim.heat = clamp(sim.heat + dt * ((prop ? sim.thrE > 0.92 : ab) ? 1 / (prop ? 75 : 50) : -1 / 35), 0, 1);
+-  if (sim.heat >= 1 && !sim.hot) { sim.hot = 20; notice('MESIN KEPANASAN — tenaga turun selama 20 detik, kurangi gas!', 4); }
+-  if (sim.hot) { sim.hot = Math.max(0, sim.hot - dt); if (!sim.hot) sim.heat = 0.6; }
+-  if (!sim.fuel && !sim.noFuel) { sim.noFuel = 1; notice('BAHAN BAKAR HABIS — melayang dan mendarat di pangkalan untuk isi ulang', 6); }
+-  const engF = !sim.fuel || sim.eng === 2 ? 0 : (sim.hot ? 0.45 : 1) * (sim.eng ? 0.6 : 1) * (ab ? 1.15 : 1);
+   const gMax = spec.g || (prop ? 6.5 : modern ? 9 : 7.5);
+   const gLim = gMax * GRAV / Math.max(sim.speed, 40); // batas G: makin cepat, makin lebar belokannya
+@@ -603,5 +527,5 @@
+   const gNow = Math.abs(stick.pitch) * Math.min(spec.pitch * eff, gLim) * sim.speed / GRAV; // G tarikan saat ini
+   if (sim.ground) return taxi(dt, spec, tp, tr + ty, drag);
+-  sim.speed += (spec.acc * sim.thrE * engF * (sim.dmgThr || 1) - drag * sim.speed * sim.speed * (1 + 0.035 * gNow * gNow) - GRAV * fwd.y) * dt; // tikungan tajam menguras kecepatan; menanjak/menukik menukar kecepatan dengan ketinggian
++  sim.speed += (spec.acc * sim.thrE * (sim.dmgThr || 1) - drag * sim.speed * sim.speed * (1 + 0.035 * gNow * gNow) - GRAV * fwd.y) * dt; // tikungan tajam menguras kecepatan; menanjak/menukik menukar kecepatan dengan ketinggian
+   sim.speed = clamp(sim.speed, 12, spec.max * 1.3);
+   let sink = 0;

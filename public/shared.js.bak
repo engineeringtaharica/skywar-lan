@@ -1,0 +1,226 @@
+// Data bersama server + klien: pesawat, senjata, peta, misi.
+// Satuan: meter, detik, radian. Kecepatan m/s. Semua angka keseimbangan ada di file ini.
+(function (root) {
+  const gun = (name, o) => Object.assign({ name, type: 'gun', speed: 880, life: 1.6, interval: 0.08, spread: 0.004 }, o);
+  const rocket = (name, o) => Object.assign({ name, type: 'rocket', speed: 420, life: 4, interval: 0.45, spread: 0.006, dmg: 55 }, o);
+  const ir = (name, o) => Object.assign({ name, type: 'missile', seeker: 'ir', speed: 850, lockRange: 7000, lockTime: 1.2, turn: 1.3, life: 14, dmg: 75 }, o);
+  const radar = (name, o) => Object.assign({ name, type: 'missile', seeker: 'radar', speed: 1000, lockRange: 16000, lockTime: 2.2, turn: 0.8, life: 26, dmg: 90 }, o);
+  const bomb = (name, o) => Object.assign({ name, type: 'bomb', interval: 0.4, dmg: 260, radius: 75 }, o);
+  const vulcan = (name, ammo) => gun(name, { ammo, dmg: 9, interval: 0.05, speed: 1030 });
+
+  // Pesawat yang bisa dimainkan. vis = parameter model 3D.
+  const PLANES = [
+    { id: 'p51', name: 'P-51D Mustang', era: 'Perang Dunia II', year: 1944, country: 'AS', kind: 'prop', crew: 1,
+      max: 195, stall: 45, pitch: 1.15, roll: 2.3, yaw: 0.35, acc: 6.5, hp: 100, flares: 0,
+      weapons: [gun('6× M2 Browning 12,7 mm', { ammo: 400, dmg: 5, interval: 0.07 }), rocket('Roket HVAR 5 inci', { ammo: 6 })],
+      vis: { color: 0xb9bfc4, len: 9.8, span: 11.3, rad: 0.75, sweep: 0.4, root: 2.6, tip: 1.4 } },
+    { id: 'spit', name: 'Spitfire Mk IX', era: 'Perang Dunia II', year: 1942, country: 'Inggris', kind: 'prop', crew: 1,
+      max: 182, stall: 40, pitch: 1.35, roll: 2.4, yaw: 0.35, acc: 6.5, hp: 90, flares: 0,
+      weapons: [gun('2× Hispano 20 mm', { ammo: 240, dmg: 10, interval: 0.1, speed: 860 }), gun('4× Browning 7,7 mm', { ammo: 700, dmg: 3, interval: 0.05, speed: 740 })],
+      vis: { color: 0x5d6b4f, len: 9.5, span: 11.2, rad: 0.7, sweep: 0.9, root: 2.8, tip: 1.0 } },
+    { id: 'bf109', name: 'Bf 109 G-6', era: 'Perang Dunia II', year: 1943, country: 'Jerman', kind: 'prop', crew: 1,
+      max: 178, stall: 43, pitch: 1.2, roll: 2.3, yaw: 0.35, acc: 6.8, hp: 90, flares: 0,
+      weapons: [gun('MK 108 30 mm', { ammo: 65, dmg: 22, interval: 0.1, speed: 520 }), gun('2× MG 131 13 mm', { ammo: 600, dmg: 4, interval: 0.07 })],
+      vis: { color: 0x767d83, len: 9.0, span: 9.9, rad: 0.65, sweep: 0.5, root: 2.2, tip: 1.1 } },
+    { id: 'zero', name: 'A6M5 Zero', era: 'Perang Dunia II', year: 1943, country: 'Jepang', kind: 'prop', crew: 1,
+      max: 157, stall: 33, pitch: 1.55, roll: 2.0, yaw: 0.4, acc: 6.0, hp: 70, flares: 0,
+      weapons: [gun('2× Type 99 20 mm', { ammo: 200, dmg: 10, interval: 0.12, speed: 700 }), gun('2× Type 97 7,7 mm', { ammo: 1000, dmg: 2.5, interval: 0.06, speed: 745 })],
+      vis: { color: 0xd8dccf, len: 9.1, span: 11.0, rad: 0.7, sweep: 0.5, root: 2.5, tip: 1.2 } },
+    { id: 'f4u', name: 'F4U-1D Corsair', era: 'Perang Dunia II', year: 1943, country: 'AS', kind: 'prop', crew: 1,
+      max: 192, stall: 43, pitch: 1.25, roll: 2.35, yaw: 0.36, acc: 6.4, hp: 105, flares: 0,
+      weapons: [gun('6× M2 Browning 12,7 mm', { ammo: 450, dmg: 5, interval: 0.07 }), rocket('Roket HVAR 5 inci', { ammo: 8 })],
+      vis: { color: 0x243b55, len: 10.2, span: 12.5, rad: 0.8, sweep: 0.2, root: 2.8, tip: 1.4 } },
+    { id: 'fw190', name: 'Fw 190 A-8', era: 'Perang Dunia II', year: 1944, country: 'Jerman', kind: 'prop', crew: 1,
+      max: 186, stall: 44, pitch: 1.22, roll: 2.75, yaw: 0.35, acc: 6.9, hp: 95, flares: 0,
+      weapons: [gun('4× MG 151 20 mm', { ammo: 320, dmg: 10, interval: 0.09, speed: 800 }), gun('2× MG 131 13 mm', { ammo: 600, dmg: 4, interval: 0.07 })],
+      vis: { color: 0x6e767c, len: 9.0, span: 10.5, rad: 0.76, sweep: 0.4, root: 2.4, tip: 1.2 } },
+    { id: 'p38', name: 'P-38J Lightning', era: 'Perang Dunia II', year: 1943, country: 'AS', kind: 'prop', crew: 1,
+      max: 194, stall: 44, pitch: 1.2, roll: 2.15, yaw: 0.38, acc: 6.8, hp: 115, flares: 0,
+      weapons: [gun('Hispano 20 mm + 4× 12,7 mm', { ammo: 420, dmg: 8, interval: 0.06, speed: 860 }), rocket('Roket HVAR 5 inci', { ammo: 6 })],
+      vis: { color: 0xc2c7cc, len: 11.5, span: 15.8, rad: 0.65, sweep: 0.3, root: 2.7, tip: 1.3 } },
+    { id: 'me262', name: 'Me 262 A-1a Schwalbe', era: 'Perang Dunia II', year: 1944, country: 'Jerman', kind: 'jet', crew: 1,
+      max: 242, stall: 52, pitch: 1.05, roll: 2.2, yaw: 0.3, acc: 8.2, hp: 105, flares: 0,
+      weapons: [gun('4× MK 108 30 mm', { ammo: 360, dmg: 22, interval: 0.08, speed: 520 }), rocket('24× R4M 55 mm', { ammo: 24, dmg: 35, interval: 0.12 })],
+      vis: { color: 0x6f7872, len: 10.6, span: 12.6, rad: 0.85, sweep: 2.4, root: 3.1, tip: 1.1 } },
+    { id: 'f86', name: 'F-86F Sabre', era: 'Perang Dingin', year: 1951, country: 'AS', kind: 'jet', crew: 1,
+      max: 305, stall: 58, pitch: 1.05, roll: 2.9, yaw: 0.3, acc: 9, hp: 110, flares: 0,
+      weapons: [gun('6× M3 12,7 mm', { ammo: 600, dmg: 5, interval: 0.05 }), rocket('Roket HVAR 5 inci', { ammo: 16 })],
+      vis: { color: 0xc9ced3, len: 11.4, span: 11.3, rad: 0.8, sweep: 3.2, root: 3.0, tip: 1.5 } },
+    { id: 'mig21', name: 'MiG-21 Fishbed', era: 'Perang Dingin', year: 1959, country: 'Uni Soviet', kind: 'jet', crew: 1,
+      max: 400, stall: 78, pitch: 1.0, roll: 3.0, yaw: 0.28, acc: 15, hp: 105, flares: 6,
+      weapons: [gun('GSh-23 23 mm', { ammo: 200, dmg: 11, interval: 0.06, speed: 715 }), ir('K-13 (AA-2 Atoll)', { ammo: 2, turn: 1.0, lockRange: 5500 })],
+      vis: { color: 0xb4bcc2, len: 14.5, span: 7.2, rad: 0.8, sweep: 4.6, root: 5.2, tip: 0.3 } },
+    { id: 'f4', name: 'F-4E Phantom II', era: 'Perang Dingin', year: 1967, country: 'AS', kind: 'jet', crew: 2,
+      max: 420, stall: 75, pitch: 1.0, roll: 2.6, yaw: 0.28, acc: 16, hp: 140, flares: 12,
+      weapons: [vulcan('M61 Vulcan 20 mm', 640), ir('AIM-9 Sidewinder', { ammo: 4, turn: 1.1 }), radar('AIM-7 Sparrow', { ammo: 4, turn: 0.6, lockRange: 12000 })],
+      vis: { color: 0x6b7560, len: 19.2, span: 11.7, rad: 1.1, sweep: 5.5, root: 6.0, tip: 1.4 } },
+    { id: 'mig29', name: 'MiG-29A Fulcrum', era: 'Perang Dingin', year: 1983, country: 'Uni Soviet', kind: 'jet', crew: 1,
+      max: 455, stall: 66, pitch: 1.55, roll: 3.3, yaw: 0.3, acc: 19, hp: 125, flares: 14,
+      weapons: [gun('GSh-30-1 30 mm', { ammo: 150, dmg: 18, interval: 0.06, speed: 860 }), ir('R-73', { ammo: 4, turn: 1.5 }), radar('R-27R Alamo', { ammo: 2, lockRange: 14000 })],
+      vis: { color: 0x8a949a, len: 17.3, span: 11.4, rad: 1.05, sweep: 5.2, root: 6.2, tip: 1.3, twin: true } },
+    { id: 'mirage3', name: 'Mirage IIIE', era: 'Perang Dingin', year: 1961, country: 'Prancis', kind: 'jet', crew: 1,
+      max: 415, stall: 74, pitch: 1.25, roll: 3.2, yaw: 0.28, acc: 16, hp: 110, flares: 8,
+      weapons: [gun('2× DEFA 30 mm', { ammo: 250, dmg: 17, interval: 0.07, speed: 820 }), ir('AIM-9B Sidewinder', { ammo: 2, turn: 1.0 }), radar('Matra R.530', { ammo: 1, lockRange: 11000 })],
+      vis: { color: 0xb7bec4, len: 15.0, span: 8.2, rad: 0.85, sweep: 5.8, root: 6.8, tip: 0.4 } },
+    { id: 'f14', name: 'F-14A Tomcat', era: 'Perang Dingin', year: 1974, country: 'AS', kind: 'jet', crew: 2,
+      max: 450, stall: 68, pitch: 1.35, roll: 2.9, yaw: 0.3, acc: 18, hp: 145, flares: 16,
+      weapons: [vulcan('M61A1 Vulcan 20 mm', 675), ir('AIM-9L Sidewinder', { ammo: 2, turn: 1.3 }), radar('AIM-54 Phoenix', { ammo: 4, lockRange: 18000 })],
+      vis: { color: 0x9aa3ab, len: 19.1, span: 19.5, rad: 1.2, sweep: 5.5, root: 6.5, tip: 1.5, twin: true } },
+    { id: 'f22', name: 'F-22A Raptor', era: 'Modern', year: 2005, country: 'AS', kind: 'jet', crew: 1,
+      max: 470, stall: 68, pitch: 1.55, roll: 3.4, yaw: 0.3, acc: 20, hp: 130, flares: 16,
+      weapons: [vulcan('M61A2 Vulcan 20 mm', 480), ir('AIM-9X Sidewinder', { ammo: 2, turn: 1.6 }), radar('AIM-120D AMRAAM', { ammo: 6, lockRange: 18000 })],
+      vis: { color: 0x878e96, len: 18.9, span: 13.6, rad: 1.2, sweep: 6.0, root: 8.0, tip: 1.6, twin: true } },
+    { id: 'f16', name: 'F-16C Fighting Falcon', era: 'Modern · TNI AU', year: 1984, country: 'TNI AU', kind: 'jet', crew: 1,
+      max: 440, stall: 70, pitch: 1.5, roll: 3.6, yaw: 0.3, acc: 18, hp: 120, flares: 16,
+      weapons: [vulcan('M61A1 Vulcan 20 mm', 510), ir('AIM-9M Sidewinder', { ammo: 2 }), radar('AIM-120 AMRAAM', { ammo: 4 })],
+      vis: { color: 0x8d99a6, len: 15.0, span: 9.9, rad: 0.9, sweep: 4.5, root: 5.0, tip: 1.2, tni: true } },
+    { id: 'su30', name: 'Su-30MK2 Flanker', era: 'Modern · TNI AU', year: 2003, country: 'TNI AU', kind: 'jet', crew: 2,
+      max: 440, stall: 68, pitch: 1.45, roll: 2.8, yaw: 0.3, acc: 18, hp: 150, flares: 20,
+      weapons: [gun('GSh-30-1 30 mm', { ammo: 150, dmg: 18, interval: 0.06, speed: 860 }), ir('R-73', { ammo: 4, turn: 1.5 }), radar('R-77', { ammo: 6 })],
+      vis: { color: 0x6f8aa8, len: 21.9, span: 14.7, rad: 1.2, sweep: 6.5, root: 7.0, tip: 1.8, twin: true, tni: true } },
+    { id: 'f35', name: 'F-35A Lightning II', era: 'Modern', year: 2015, country: 'AS', kind: 'jet', crew: 1,
+      max: 460, stall: 66, pitch: 1.5, roll: 3.2, yaw: 0.3, acc: 19, hp: 135, flares: 16,
+      weapons: [vulcan('GAU-22/A 25 mm', 180), ir('AIM-9X Sidewinder', { ammo: 2, turn: 1.6 }), radar('AIM-120D AMRAAM', { ammo: 4, lockRange: 18000 })],
+      vis: { color: 0x5c646c, len: 15.7, span: 10.7, rad: 1.1, sweep: 4.8, root: 5.8, tip: 1.4, twin: true } },
+    { id: 'typhoon', name: 'Eurofighter Typhoon', era: 'Modern', year: 2003, country: 'Eropa', kind: 'jet', crew: 1,
+      max: 465, stall: 64, pitch: 1.62, roll: 3.5, yaw: 0.32, acc: 20, hp: 130, flares: 18,
+      weapons: [gun('Mauser BK-27 27 mm', { ammo: 150, dmg: 15, interval: 0.05, speed: 1025 }), ir('IRIS-T', { ammo: 2, turn: 1.65 }), radar('MBDA Meteor', { ammo: 4, lockRange: 18000 })],
+      vis: { color: 0x949ea8, len: 16.0, span: 11.0, rad: 0.95, sweep: 5.4, root: 6.4, tip: 0.9 } },
+    { id: 'rafale', name: 'Dassault Rafale C', era: 'Modern', year: 2004, country: 'Prancis', kind: 'jet', crew: 1,
+      max: 455, stall: 63, pitch: 1.6, roll: 3.45, yaw: 0.32, acc: 19.5, hp: 130, flares: 18,
+      weapons: [gun('GIAT 30 30 mm', { ammo: 125, dmg: 18, interval: 0.05, speed: 1025 }), ir('MICA IR', { ammo: 2, turn: 1.6 }), radar('MICA EM', { ammo: 4, lockRange: 16000 })],
+      vis: { color: 0x88929c, len: 15.3, span: 10.9, rad: 0.95, sweep: 5.0, root: 6.0, tip: 1.0 } },
+  ];
+
+  // Pesawat khusus bot (tidak bisa dipilih pemain).
+  const bomber = (id, name, kind, max, hp, vis) => ({ id, name, kind, crew: 1, npc: true, bomber: true, max, stall: 40, pitch: 0.4, roll: 1, yaw: 0.2, acc: 5, hp, flares: 0, weapons: [], vis });
+  const NPCS = [
+    { id: 'mig15', name: 'MiG-15bis', kind: 'jet', crew: 1, npc: true, max: 298, stall: 58, pitch: 1.1, roll: 2.5, yaw: 0.3, acc: 9.5, hp: 110, flares: 0,
+      weapons: [gun('2× NR-23 23 mm', { ammo: 160, dmg: 11, interval: 0.08, speed: 690 }), gun('N-37 37 mm', { ammo: 40, dmg: 30, interval: 0.16, speed: 690 })],
+      vis: { color: 0xaab0a8, len: 10.1, span: 10.1, rad: 0.85, sweep: 3.0, root: 2.9, tip: 1.6 } },
+    bomber('kate', 'B5N2 "Kate"', 'prop', 105, 80, { color: 0x4d5b45, len: 10.3, span: 15.5, rad: 0.8, sweep: 0.5, root: 3.0, tip: 1.6 }),
+    bomber('he111', 'Heinkel He 111', 'prop', 110, 170, { color: 0x4a5348, len: 16.4, span: 22.6, rad: 1.0, sweep: 1.0, root: 4.5, tip: 1.8, eng: 2 }),
+    bomber('sbd', 'SBD Dauntless', 'prop', 105, 90, { color: 0x4f6f8f, len: 10.1, span: 12.7, rad: 0.8, sweep: 0.4, root: 2.8, tip: 1.5 }),
+    bomber('b29', 'B-29 Superfortress', 'prop', 150, 320, { color: 0xc4c8cc, len: 30.2, span: 43.0, rad: 1.5, sweep: 1.5, root: 5.5, tip: 2.2, eng: 4 }),
+    bomber('mosquito', 'DH.98 Mosquito', 'prop', 160, 120, { color: 0x58634f, len: 13.6, span: 16.5, rad: 0.8, sweep: 0.8, root: 3.6, tip: 1.4, eng: 2 }),
+    bomber('pengebom', 'Pengebom jet', 'jet', 260, 260, { color: 0x9aa0a6, len: 34.8, span: 33.0, rad: 1.4, sweep: 9.0, root: 7.0, tip: 2.5, eng: 2 }),
+  ];
+  const ALL = PLANES.concat(NPCS);
+  ALL.forEach((p) => { p.hit = p.bomber ? 12 + p.vis.span * 0.3 : (p.kind === 'prop' ? 11 : 14); });
+  const planeIndex = (id) => ALL.findIndex((p) => p.id === id);
+
+  // Bom untuk tiap pesawat pemain, dan tampilan (lambang negara, warna dasar, kamuflase).
+  const BOMBS = {
+    p51: ['Bom 500 lb', 2], spit: ['Bom 500 lb', 1], bf109: ['Bom SC 250', 1], zero: ['Bom 250 kg', 1],
+    f4u: ['Bom 1000 lb', 2], fw190: ['Bom SC 250', 1], p38: ['Bom 500 lb', 2], me262: ['Bom SC 250', 2],
+    f86: ['Bom 1000 lb', 2], mig21: ['Bom FAB-250', 2], f4: ['Bom Mk 82', 6],
+    mig29: ['Bom FAB-250', 2], mirage3: ['Bom 400 kg', 2], f14: ['Bom Mk 82', 4],
+    f22: ['Bom Mk 83', 2], f16: ['Bom Mk 82', 4], su30: ['Bom FAB-250', 6],
+    f35: ['Bom GBU-31', 2], typhoon: ['Bom Paveway', 4], rafale: ['Bom AASM', 4],
+  };
+  PLANES.forEach((p) => { const b = BOMBS[p.id]; p.weapons.push(bomb(b[0], { ammo: b[1] })); });
+  const LOOK = {
+    p51: { ins: 'us', metal: 1, base: '#c6cbcf', scoop: 1, blades: 4 }, spit: { ins: 'raf', base: '#56684a', camo: ['#6a5b3e'], ellip: 1, blades: 4 }, bf109: { ins: 'de', base: '#7b848a', camo: ['#5c6469', '#8f989d'], blades: 3 },
+    zero: { ins: 'jp', base: '#d9dccf', radial: 1, ellip: 1, blades: 3 }, f4u: { ins: 'us', base: '#1e3854', radial: 1, blades: 3 }, fw190: { ins: 'de', base: '#6f777d', camo: ['#525a60', '#8b949a'], radial: 1, blades: 3 },
+    p38: { ins: 'us', metal: 1, base: '#c4c9ce', twinBoom: 1, blades: 3 },
+    me262: { ins: 'de', base: '#6f7872', camo: ['#4d5750', '#8b948e'], twinEng: 1, wide: 1.15 },
+    f86: { ins: 'us', metal: 1, base: '#c9ced3', nose: 'intake' }, mig21: { ins: 'su', metal: 1, base: '#bcc3c8', nose: 'cone', ventral: 1, spine: 1 },
+    f4: { ins: 'us', base: '#5f6b4d', camo: ['#8a7a55', '#3f4a38'], twinEng: 1, intake: 'side', wide: 1.25, tipDih: 1, anhedral: 1 },
+    mig29: { ins: 'su', base: '#879298', camo: ['#69757c'], twinEng: 1, intake: 'belly2', wide: 1.4, lerx: 1 },
+    mirage3: { ins: 'fr', metal: 1, base: '#b8bfc5', intake: 'side' },
+    f14: { ins: 'us', base: '#99a2aa', twinEng: 1, intake: 'belly2', wide: 1.5, lerx: 1 },
+    f22: { ins: 'us', base: '#8a9199', camo: ['#737a83'], twinEng: 1, intake: 'side', wide: 1.5 },
+    f16: { ins: 'tni', base: '#8f9aa6', camo: ['#6f7c8c'], intake: 'belly', lerx: 1, ventral: 2 },
+    su30: { ins: 'tni', base: '#7d95ad', camo: ['#5c7692', '#a9b9c8'], twinEng: 1, intake: 'belly2', wide: 1.5, lerx: 1, stinger: 1 },
+    f35: { ins: 'us', base: '#5a626a', intake: 'side', wide: 1.4 },
+    typhoon: { ins: 'eu', base: '#939da7', intake: 'belly', canard: 1 },
+    rafale: { ins: 'fr', base: '#87919b', twinEng: 1, intake: 'side', wide: 1.25, canard: 1 },
+    mig15: { ins: 'su', metal: 1, base: '#b5bbb6', nose: 'intake' }, kate: { ins: 'jp', base: '#3f5a3f', radial: 1, blades: 3 }, he111: { ins: 'de', base: '#4a5348', camo: ['#394137'] }, sbd: { ins: 'us', base: '#4f6f8f', radial: 1, blades: 3 },
+    b29: { ins: 'us', metal: 1, base: '#c4c8cc' }, mosquito: { ins: 'raf', base: '#58634f', camo: ['#6a5d44'] }, pengebom: { base: '#9aa0a6' },
+  };
+
+  // Peta. bots = pesawat bot [Biru, Merah]. Tim 0 = Biru, 1 = Merah.
+  // Landmark dengan tgt = sasaran misi. mission.atk = tim penyerang; from = arah datang pengebom (derajat kompas).
+  const MAPS = [
+    { id: 'jakarta', name: 'Jakarta dan sekitarnya', lat: -6.2050, lon: 106.8350, bots: [['f16', 'su30'], ['f4', 'mig21']],
+      bases: [{ n: 'Lanud Halim Perdanakusuma', lat: -6.2655, lon: 106.8900, rot: 60 }, { n: 'Eks Bandara Kemayoran', lat: -6.1500, lon: 106.8550, rot: 170 }],
+      landmarks: [
+        { t: 'monas', n: 'Monas', lat: -6.1754, lon: 106.8272 },
+        { t: 'mosque', n: 'Masjid Istiqlal', lat: -6.1702, lon: 106.8310 },
+        { t: 'stadium', n: 'Stadion GBK', lat: -6.2185, lon: 106.8019 },
+        { t: 'fountain', n: 'Bundaran HI', lat: -6.1950, lon: 106.8231 },
+        { t: 'dpr', n: 'Gedung DPR/MPR RI', lat: -6.2102, lon: 106.8001, rot: 20 },
+        { t: 'depot', n: 'Depot latihan Utara', lat: -6.1250, lon: 106.8420, tgt: true },
+        { t: 'depot', n: 'Depot latihan Timur', lat: -6.2150, lon: 106.8750, tgt: true },
+      ],
+      mission: { title: 'Latihan Serangan Udara (fiksi)', atk: 1, bomber: 'pengebom', count: 6, time: 480, from: 345,
+        desc: 'Skenario latihan fiksi: MERAH mengebom dua depot latihan, BIRU mempertahankannya.' } },
+    { id: 'bandung', name: 'Bandung — Bandung Lautan Api, 1946', lat: -6.9300, lon: 107.6100, base: 700, bots: [['zero'], ['spit']],
+      bases: [{ n: 'Lapangan darurat Ciparay (fiksi)', lat: -6.9900, lon: 107.6700, rot: 90 }, { n: 'Lapangan terbang Andir', lat: -6.9040, lon: 107.5700, rot: 110 }],
+      landmarks: [
+        { t: 'sate', n: 'Gedung Sate', lat: -6.9025, lon: 107.6187 },
+        { t: 'depot', n: 'Gudang amunisi Dayeuhkolot', lat: -6.9850, lon: 107.6250, tgt: true },
+        { t: 'depot', n: 'Lapangan terbang Andir', lat: -6.9006, lon: 107.5764, tgt: true },
+      ],
+      mission: { title: 'Bandung Lautan Api, Maret 1946', atk: 0, bomber: 'kate', count: 6, time: 480, from: 200,
+        desc: 'BIRU menyerang gudang amunisi Dayeuhkolot dan lapangan terbang Andir yang dikuasai lawan; MERAH mempertahankannya. Disederhanakan: gudang Dayeuhkolot aslinya diledakkan dari darat oleh pejuang, bukan dari udara.' } },
+    { id: 'surabaya', name: 'Surabaya — 10 November 1945', lat: -7.2300, lon: 112.7450, bots: [['zero'], ['spit']],
+      bases: [{ n: 'Lapangan terbang Morokrembangan', lat: -7.2230, lon: 112.7150, rot: 100 }, { n: 'Lapangan darurat Kamal (fiksi)', lat: -7.1650, lon: 112.7250, rot: 90 }],
+      landmarks: [
+        { t: 'tugu', n: 'Tugu Pahlawan', lat: -7.2459, lon: 112.7378 },
+        { t: 'bridge', n: 'Jembatan Merah', a: [-7.2357, 112.7377], b: [-7.2357, 112.7383], w: 12, h: 5, color: 0xb02a22 },
+        { t: 'bridge', n: 'Jembatan Suramadu', a: [-7.2060, 112.7780], b: [-7.1580, 112.7810], w: 30, h: 35, pylon: 140, color: 0xc8ccd0 },
+        { t: 'depot', n: 'Pos pertahanan kota', lat: -7.2420, lon: 112.7420, tgt: true },
+        { t: 'depot', n: 'Gudang pelabuhan Tanjung Perak', lat: -7.2050, lon: 112.7330, tgt: true },
+      ],
+      mission: { title: 'Pertempuran Surabaya, November 1945', atk: 1, bomber: 'mosquito', count: 6, time: 480, from: 20,
+        desc: 'Pesawat Inggris menyerang pos pertahanan dan pelabuhan dari arah laut. BIRU bertahan, MERAH menyerang. Disederhanakan: pada 1945 pihak Indonesia nyaris tidak memiliki pesawat tempur; di sini BIRU memakai pesawat bekas Jepang.' } },
+    { id: 'pearl', name: 'Pearl Harbor, Hawaii — 1941', lat: 21.3617, lon: -157.9538, bots: [['p51'], ['zero']],
+      bases: [{ n: 'NAS Ford Island', lat: 21.3640, lon: -157.9610, rot: 40 }, { n: 'Kapal induk Jepang', off: [1000, 9000], rot: 90, carrier: true }],
+      landmarks: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ t: 'ship', n: `Kapal perang ${i + 1}`, lat: 21.3585 + i * 0.00108, lon: -157.9575 + i * 0.00122, rot: 48, len: 185, tgt: i % 2 === 0 })),
+      mission: { title: 'Serangan Pearl Harbor, 7 Desember 1941', atk: 1, bomber: 'kate', count: 8, time: 480, from: 350,
+        desc: 'Pengebom Jepang menuju deretan kapal perang (Battleship Row). BIRU melindungi armada, MERAH menyerang.' } },
+    { id: 'london', name: 'London — The Blitz, 1940', lat: 51.5020, lon: -0.0900, bots: [['spit'], ['bf109']],
+      bases: [{ n: 'Lapangan udara RAF (fiksi)', lat: 51.5080, lon: -0.1750, rot: 90 }, { n: 'Lapangan udara Luftwaffe (fiksi)', lat: 51.4700, lon: 0.0200, rot: 90 }],
+      landmarks: [
+        { t: 'bigben', n: 'Big Ben', lat: 51.5007, lon: -0.1246 },
+        { t: 'towerbridge', n: 'Tower Bridge', lat: 51.5055, lon: -0.0754, rot: 80 },
+        { t: 'stpaul', n: 'Katedral St Paul', lat: 51.5138, lon: -0.0984, rot: 15 },
+        { t: 'depot', n: 'Dermaga Docklands', lat: 51.5050, lon: -0.0250, tgt: true },
+        { t: 'depot', n: 'Pembangkit listrik Battersea', lat: 51.4816, lon: -0.1447, tgt: true },
+      ],
+      mission: { title: 'The Blitz, September 1940', atk: 1, bomber: 'he111', count: 6, time: 480, from: 120,
+        desc: 'Pengebom Luftwaffe menyasar dermaga dan pembangkit listrik London. BIRU (RAF) bertahan, MERAH menyerang.' } },
+    { id: 'midway', name: 'Atol Midway — 1942', lat: 28.21, lon: -177.37, bots: [['p51'], ['zero']],
+      bases: [{ n: 'Lapangan terbang Eastern Island', lat: 28.2085, lon: -177.3310, rot: 60 }, { n: 'Kapal induk cadangan (fiksi)', off: [-7500, -2500], rot: 130, carrier: true }],
+      landmarks: [0, 1, 2, 3].map((i) => ({ t: 'carrier', n: `Kapal induk ${['Akagi', 'Kaga', 'Soryu', 'Hiryu'][i]}`, off: [-5500 + (i % 2) * 1500, -5000 + Math.floor(i / 2) * 1800], rot: 130, tgt: true })),
+      mission: { title: 'Pertempuran Midway, 4 Juni 1942', atk: 0, bomber: 'sbd', count: 8, time: 480, from: 150,
+        desc: 'Pengebom tukik AS menyerang empat kapal induk Jepang. BIRU menyerang, MERAH bertahan. Jarak dipadatkan: aslinya armada Jepang berada ratusan kilometer dari atol.' } },
+    { id: 'yalu', name: 'MiG Alley — Sungai Yalu, Korea 1951', lat: 40.115, lon: 124.393, bots: [['f86'], ['mig15']],
+      bases: [{ n: 'Lapangan darurat PBB (fiksi)', lat: 40.0450, lon: 124.4600, rot: 60 }, { n: 'Lapangan terbang Sinuiju', lat: 40.0880, lon: 124.4150, rot: 20 }],
+      landmarks: [
+        { t: 'bridge', n: 'Jembatan Sungai Yalu', a: [40.1113, 124.3958], b: [40.1187, 124.3903], w: 14, h: 14, color: 0x4a4f55, tgt: true },
+        { t: 'depot', n: 'Depot Sinuiju', lat: 40.1000, lon: 124.4000, tgt: true },
+      ],
+      mission: { title: 'Pengeboman Jembatan Yalu, 1951', atk: 0, bomber: 'b29', count: 6, time: 480, from: 170,
+        desc: 'B-29 menuju jembatan dan depot di Sungai Yalu. BIRU menyerang, MERAH mencegat dengan MiG.' } },
+  ];
+  const STRUCT_HP = { ship: 400, carrier: 500, bridge: 500, depot: 400 };
+
+  // lat/lon → koordinat lokal [x timur, z selatan] dalam meter (pusat peta = 0,0)
+  const M_PER_DEG = 111319.49;
+  function toLocal(map, lat, lon) {
+    return [(lon - map.lon) * M_PER_DEG * Math.cos(map.lat * Math.PI / 180), -(lat - map.lat) * M_PER_DEG];
+  }
+  const pointOf = (map, o) => {
+    if (o.off) return o.off.slice();
+    if (o.a) { const a = toLocal(map, o.a[0], o.a[1]), b = toLocal(map, o.b[0], o.b[1]); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+    return toLocal(map, o.lat, o.lon);
+  };
+  ALL.forEach((p) => Object.assign(p.vis, LOOK[p.id]));
+  const structHp = (l) => l.hp || STRUCT_HP[l.t] || 600;
+
+  const DATA = { PLANES, NPCS, ALL, MAPS, planeIndex, toLocal, pointOf, structHp, ARENA: 12000, REARM: { radius: 700, lowAlt: 250, cooldown: 15 }, RELIEF: 1.6, MAX_BOTS: 5, MODES: { pvp: 'Dogfight antar pemain', bots: 'Dogfight dengan bot', mission: 'Misi realistik', ctf: 'Capture the Flag' } };
+  if (typeof module !== 'undefined' && module.exports) module.exports = DATA;
+  else root.GAME_DATA = DATA;
+})(typeof self !== 'undefined' ? self : this);

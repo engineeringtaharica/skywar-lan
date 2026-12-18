@@ -1,0 +1,16 @@
+{
+  "name": "skywar-lan",
+  "version": "1.0.0",
+  "description": "Game pesawat tempur multiplayer LAN (PD II s/d modern) dengan peta dunia nyata",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
+  }
+}

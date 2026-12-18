@@ -1,0 +1,157 @@
+// Grafik: langit, matahari, cuaca, awan, hujan, bayangan, bloom. Semua bisa dinyalakan/dimatikan.
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+
+export const WEATHER = {
+  cerah: { name: 'Cerah', elev: 46, turb: 2.5, ray: 1.1, fog: 0xb7cde6, far: 55000, clouds: 0.35, cloud: 0xffffff, sun: 6.5, amb: 2.2, exp: 0.55, rain: 0 },
+  berawan: { name: 'Berawan', elev: 38, turb: 10, ray: 0.7, fog: 0xa7b1bc, far: 26000, clouds: 1, cloud: 0xc4c9cf, sun: 3.0, amb: 3.0, exp: 0.5, rain: 0 },
+  hujan: { name: 'Hujan', elev: 32, turb: 18, ray: 0.35, fog: 0x7c858e, far: 8000, clouds: 1, cloud: 0x8a9097, sun: 1.2, amb: 2.8, exp: 0.5, rain: 1 },
+  senja: { name: 'Senja', elev: 4, turb: 5, ray: 2.6, fog: 0xd49b76, far: 40000, clouds: 0.5, cloud: 0xffc7a0, sun: 5.0, amb: 1.4, exp: 0.6, rain: 0 },
+};
+// detail = radius lapisan citra tajam [zoom 15, zoom 17] dalam petak
+export const QUALITY = {
+  hemat: { name: 'Hemat (HP / PC lama)', px: 0.6, shadow: 1024, clouds: 0, detail: [0, 0], lite: 1, far: 16000 }, // resolusi 60%, tanpa bayangan/efek/model 3D berat
+  rendah: { name: 'Rendah', px: 1, shadow: 1024, clouds: 0.4, detail: [0, 0] },
+  sedang: { name: 'Sedang', px: 1.5, shadow: 2048, clouds: 0.7, detail: [2, 0] },
+  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [3, 2] },
+  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [4, 3] },
+};
+// Sentuhan akhir sinematik: kontras, saturasi, dan vinyet
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, amount: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+    void main() { vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, 1.0 + 0.16 * amount);
+      col = (col - 0.5) * (1.0 + 0.09 * amount) + 0.5;
+      vec2 d = vUv - 0.5; col *= 1.0 - dot(d, d) * 0.55 * amount;
+      gl_FragColor = vec4(col, c.a); }`,
+};
+function waterNormal() { // riak air: gelombang berarah acak yang dapat diulang tanpa sambungan
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), T = Math.PI * 2 / N;
+  let sd = 4242; const r = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const waves = Array.from({ length: 14 }, () => { const kx = Math.round((r() - 0.5) * 22), ky = Math.round((r() - 0.5) * 22), k = Math.hypot(kx, ky) || 1; return [kx, ky, r() * 6.28, 1 / k]; });
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let dx = 0, dy = 0; for (const [kx, ky, ph, a] of waves) { const cs = Math.cos((x * kx + y * ky) * T + ph) * a; dx += cs * kx; dy += cs * ky; }
+    const k = (y * N + x) * 4; img.data[k] = 128 + Math.max(-1, Math.min(1, dx * 0.16)) * 60; img.data[k + 1] = 128 + Math.max(-1, Math.min(1, dy * 0.16)) * 60; img.data[k + 2] = 255; img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+
+
+function cloudTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  let s = 12345; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 26; i++) {
+    const x = 60 + r() * 136, y = 90 + r() * 80, rad = 26 + r() * 46;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export function createGfx(renderer, scene, camera) {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const sky = new Sky(); sky.scale.setScalar(380000); scene.add(sky);
+  const hemi = new THREE.HemisphereLight(0xdfeaff, 0x5a5648, 1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff4e0, 3); scene.add(sun, sun.target);
+  sun.shadow.camera.near = 10; sun.shadow.camera.far = 4000; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+  const sunDir = new THREE.Vector3(0, 1, 0);
+  scene.fog = new THREE.Fog(0xb7cde6, 3000, 55000);
+  // laut: permukaan mengilap dengan riak bergerak, memantulkan langit dan matahari
+  const seaN = waterNormal(); seaN.repeat.set(1700, 1700);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(600000, 600000), new THREE.MeshStandardMaterial({ color: 0x0e3f5c, roughness: 0.16, metalness: 0.05, normalMap: seaN, normalScale: new THREE.Vector2(0.4, 0.4) }));
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -0.4; sea.receiveShadow = true; scene.add(sea);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene(), envSky = new Sky(); envSky.scale.setScalar(10000); envScene.add(envSky);
+  let envRT = null;
+
+  // awan: gugus sprite
+  const clouds = new THREE.Group(); scene.add(clouds);
+  const cloudMat = new THREE.SpriteMaterial({ map: cloudTexture(), transparent: true, depthWrite: false, opacity: 0.9 });
+  let cs = 99; const cr = () => ((cs = (cs * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < 70; i++) {
+    const cx = (cr() - 0.5) * 44000, cz = (cr() - 0.5) * 44000, cy = 1400 + cr() * 2200, big = 500 + cr() * 900;
+    for (let j = 0; j < 4; j++) { const sp = new THREE.Sprite(cloudMat); sp.position.set(cx + (cr() - 0.5) * big * 1.6, cy + (cr() - 0.5) * 160, cz + (cr() - 0.5) * big * 1.6); sp.scale.set(big * (0.8 + cr() * 0.6), big * 0.5, 1); sp.userData.i = i; clouds.add(sp); }
+  }
+  // hujan: garis-garis di sekitar kamera
+  const RN = 1400, BOX = 70, rOff = new Float32Array(RN * 3);
+  for (let i = 0; i < RN * 3; i++) rOff[i] = Math.random() * BOX;
+  const rGeo = new THREE.BufferGeometry(); rGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RN * 6), 3));
+  const rain = new THREE.LineSegments(rGeo, new THREE.LineBasicMaterial({ color: 0xc9d6e2, transparent: true, opacity: 0.45 })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  const drift = new THREE.Vector3(), rel = new THREE.Vector3();
+
+  // bloom
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+  const composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.5, 1.4);
+  composer.addPass(bloom); composer.addPass(new OutputPass());
+  const grade = new ShaderPass(GradeShader); composer.addPass(grade);
+
+  const g = { sunDir, weather: WEATHER.cerah, set: null, flash: 1 };
+  let W = 1, H = 1;
+  g.resize = (w, h) => { W = w; H = h; renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); };
+
+  // Resolusi otomatis: diturunkan saat frame rate rendah, dinaikkan lagi saat lancar
+  g.setDyn = (f) => { const lo = g.lite ? 0.35 : 0.5; g.dyn = Math.max(lo, Math.min(1, f)); renderer.setPixelRatio(Math.max(lo, g.px * g.dyn)); g.resize(W, H); };
+  g.apply = (set) => {
+    g.set = set;
+    const wx = g.weather = WEATHER[set.weather] || WEATHER.cerah, q = QUALITY[set.quality] || QUALITY.sedang;
+    g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
+    bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
+    sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
+    sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, 2.2);
+    for (const s of [sky, envSky]) { const u = s.material.uniforms; u.turbidity.value = wx.turb; u.rayleigh.value = wx.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir); }
+    renderer.toneMappingExposure = wx.exp;
+    sun.intensity = wx.sun; sun.color.set(wx.elev < 10 ? 0xffb070 : 0xfff4e0); hemi.intensity = wx.amb;
+    scene.fog.color.set(wx.fog); scene.fog.far = Math.min(wx.far, q.far || Infinity); scene.fog.near = scene.fog.far * 0.06;
+    if (envRT) envRT.dispose();
+    envRT = pmrem.fromScene(envScene); scene.environment = envRT.texture; scene.environmentIntensity = 0.6;
+    cloudMat.color.set(wx.cloud);
+    const shown = set.clouds ? Math.round(70 * wx.clouds * q.clouds) : 0;
+    for (const sp of clouds.children) sp.visible = sp.userData.i < shown;
+    rain.visible = !!wx.rain;
+    const sh = !!set.shadows && !g.lite;
+    if (renderer.shadowMap.enabled !== sh || sun.shadow.mapSize.x !== q.shadow) {
+      renderer.shadowMap.enabled = sh; sun.castShadow = sh;
+      sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      scene.traverse((m) => { if (m.material) for (const mm of [].concat(m.material)) mm.needsUpdate = true; });
+    }
+  };
+
+  // focus = posisi pesawat sendiri (pusat bayangan), vel = kecepatan kamera (untuk arah garis hujan)
+  g.update = (dt, focus, vel) => {
+    sky.position.copy(camera.position);
+    seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025;
+    clouds.position.set(0, 0, 0);
+    if (renderer.shadowMap.enabled) {
+      const d = Math.max(90, Math.min(700, camera.position.distanceTo(focus) * 2.2)), c = sun.shadow.camera;
+      if (c.right !== d) { c.left = -d; c.right = d; c.top = d; c.bottom = -d; c.updateProjectionMatrix(); }
+      sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunDir, 2000);
+    } else { sun.target.position.set(0, 0, 0); sun.position.copy(sunDir); }
+    if (rain.visible) {
+      rel.set(0, -28, 0).sub(vel); drift.addScaledVector(rel, dt);
+      const p = rGeo.attributes.position, c = camera.position, sx = rel.x * 0.018, sy = rel.y * 0.018, sz = rel.z * 0.018;
+      const wrap = (v) => ((v % BOX) + BOX) % BOX - BOX / 2;
+      for (let i = 0; i < RN; i++) {
+        const x = c.x + wrap(rOff[i * 3] + drift.x), y = c.y + wrap(rOff[i * 3 + 1] + drift.y), z = c.z + wrap(rOff[i * 3 + 2] + drift.z);
+        p.setXYZ(i * 2, x, y, z); p.setXYZ(i * 2 + 1, x - sx, y - sy, z - sz);
+      }
+      p.needsUpdate = true;
+    }
+  };
+  g.render = () => { if (g.set && !g.lite && (g.set.bloom || g.set.cine)) composer.render(); else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
+  return g;
+}
