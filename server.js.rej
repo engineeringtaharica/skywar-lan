@@ -1,0 +1,28 @@
+--- server.js
++++ server.js
+@@ -144,5 +144,11 @@
+ wss.on('connection', (ws) => {
+   rawSend(ws, { t: 'rooms', list: roomList() });
+-  ws.on('message', (data) => {
++  ws.on('message', (data, isBinary) => {
++    if (isBinary) { // obrolan suara: diteruskan ke pemain lain di sesi yang sama, diawali id pengirim
++      const r = ws.room; if (!r || data.length > 4000) return;
++      const out = Buffer.allocUnsafe(data.length + 2); out.writeUInt16LE(ws.pid & 0xffff, 0); data.copy(out, 2);
++      for (const [id, w] of r.conns) if (id !== ws.pid && w.readyState === 1) w.send(out, { binary: true });
++      return;
++    }
+     let m; try { m = JSON.parse(data); } catch { return; }
+     if (!m || typeof m !== 'object') return;
+@@ -166,4 +172,12 @@
+ }, 25);
+ 
++// HTTPS opsional untuk obrolan suara (browser hanya mengizinkan mikrofon lewat https): taruh cert.pem dan key.pem di folder ini
++const CERT = path.join(__dirname, 'cert.pem'), KEY = path.join(__dirname, 'key.pem');
++if (fs.existsSync(CERT) && fs.existsSync(KEY)) {
++  const HPORT = +process.env.HTTPS_PORT || 9443;
++  const hs = require('https').createServer({ cert: fs.readFileSync(CERT), key: fs.readFileSync(KEY) }, server.listeners('request')[0]);
++  hs.on('upgrade', (req, sock, head) => server.emit('upgrade', req, sock, head));
++  hs.listen(HPORT, '0.0.0.0', () => console.log(`HTTPS (untuk obrolan suara) aktif di port ${HPORT}`));
++}
+ server.listen(PORT, '0.0.0.0', () => {
+   console.log(`Sky War LAN berjalan di port ${PORT}. Buka dari komputer lain di jaringan yang sama:`);
