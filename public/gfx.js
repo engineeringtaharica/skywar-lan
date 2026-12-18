@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 // Efek layar memakai pustaka pmndrs/postprocessing: semua efek digabung dalam satu langkah render (lebih ringan)
+import { N8AOPostPass } from 'n8ao';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect, ChromaticAberrationEffect } from 'postprocessing';
 
 export const WEATHER = {
@@ -102,6 +103,7 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
   // bloom
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
+  const ao = new N8AOPostPass(scene, camera, 4, 4); ao.configuration.aoRadius = 6; ao.configuration.distanceFalloff = 2; ao.configuration.intensity = 2.2; ao.configuration.halfRes = true; ao.enabled = false; composer.addPass(ao); // bayangan kontak antar gedung, lembah, pohon (hanya Tinggi/Ultra)
   const bloomFx = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.3, intensity: 1.1, radius: 0.7 });
   const toneFx = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const cineFx = [new HueSaturationEffect({ saturation: 0.12 }), new BrightnessContrastEffect({ contrast: 0.08 }), new VignetteEffect({ offset: 0.32, darkness: 0.55 })];
@@ -126,7 +128,7 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
     g.set = set;
     const wx = g.weather = WEATHER[set.weather] || WEATHER.cerah, q = QUALITY[set.quality] || QUALITY.sedang;
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
-    g.trees = q.trees || 0; bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
+    g.trees = q.trees || 0; ao.enabled = !g.lite && (set.quality === 'tinggi' || set.quality === 'ultra'); bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
     sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, 2.2);
     for (const s of [sky, envSky]) { const u = s.material.uniforms; u.turbidity.value = wx.turb; u.rayleigh.value = wx.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir); }
@@ -168,6 +170,6 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
       p.needsUpdate = true;
     }
   };
-  g.render = (dt = 0.016) => { if (g.set && !g.lite && (g.set.bloom || g.set.cine)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
+  g.render = (dt = 0.016) => { if (g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
   return g;
 }
