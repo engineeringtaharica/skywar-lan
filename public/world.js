@@ -92,6 +92,27 @@ function facadeTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 // Peta normal butiran halus agar tanah tidak tampak licin dari dekat
+
+// Detail tanah saat terbang rendah: citra satelit buram dari dekat, jadi kartu grafis menambahkan butiran
+// (rumput/tanah) dan warna batu di lereng curam. Hanya terlihat dalam ±3 km dari kamera; tanpa tekstur tambahan.
+function groundDetail(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWPos; varying vec3 vWNrm;
+float gdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gdH(i), gdH(i + vec2(1, 0)), f.x), mix(gdH(i + vec2(0, 1)), gdH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{ float gdD = distance(vWPos, cameraPosition), gdF = 1.0 - smoothstep(500.0, 3000.0, gdD);
+  float n1 = gdN(vWPos.xz * 0.4), n2 = gdN(vWPos.xz * 0.06), n3 = gdN(vWPos.xz * 2.1);
+  float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
+  diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF); }`);
+  };
+  return m;
+}
 function grainNormal() {
   const N = 128, h = new Float32Array(N * N), c = document.createElement('canvas'); c.width = c.height = N;
   for (let i = 0; i < N * N; i++) h[i] = Math.random();
@@ -152,7 +173,7 @@ export function createWorld(scene) {
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) pos.setY(i, surf(x0 + size / 2 + pos.getX(i), z0 + size / 2 + pos.getZ(i)) + L.lift);
         geo.computeVertexNormals();
-        const mat = new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3) });
+        const mat = groundDetail(new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3) }));
         const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x0 + size / 2, 0, z0 + size / 2); mesh.visible = false; mesh.receiveShadow = true; mesh.renderOrder = li + 1;
         const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
         if (w.proj.synthetic) { mat.map = city.paint(x0, z0, size, 512); mesh.visible = true; w.stats.detail++; }
@@ -428,7 +449,7 @@ export function createWorld(scene) {
       const pos = geo.attributes.position;
       for (let b = 0; b <= SEG; b++) for (let a = 0; a <= SEG; a++) pos.setY(b * (SEG + 1) + a, grid[(c.j * SEG + b) * G + c.i * SEG + a]);
       geo.computeVertexNormals(); // bayangan lereng
-      const m = new THREE.MeshLambertMaterial({ color: 0x5c7a58 });
+      const m = groundDetail(new THREE.MeshLambertMaterial({ color: 0x5c7a58 }));
       const tm = new THREE.Mesh(geo, m);
       tm.position.set(w.ox + (c.i + 0.5) * tile, 0, w.oz + (c.j + 0.5) * tile);
       tm.receiveShadow = true;
