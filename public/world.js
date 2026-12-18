@@ -462,5 +462,7 @@ export function createWorld(scene) {
     } catch { /* tanpa bangunan */ }
     if (token === w.token) progress(ok ? '' : 'Bangunan tidak tersedia (sumber OpenStreetMap tidak dapat dihubungi).', true);
   };
+  // Permukaan padat (tanah, gedung) untuk raycast cepat three-mesh-bvh; pohon & air tidak ikut
+  w.solids = () => { const out = []; group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position) { if (!o.geometry.boundsTree && o.geometry.computeBoundsTree) o.geometry.computeBoundsTree(); out.push(o); } }); return out; };
   return w;
 }

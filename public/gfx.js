@@ -1,11 +1,8 @@
 // Grafik: langit, matahari, cuaca, awan, hujan, bayangan, bloom. Semua bisa dinyalakan/dimatikan.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+// Efek layar memakai pustaka pmndrs/postprocessing: semua efek digabung dalam satu langkah render (lebih ringan)
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, HueSaturationEffect, BrightnessContrastEffect, ChromaticAberrationEffect } from 'postprocessing';
 
 export const WEATHER = {
   cerah: { name: 'Cerah', elev: 46, turb: 2.5, ray: 1.1, fog: 0xb7cde6, far: 55000, clouds: 0.35, cloud: 0xffffff, sun: 6.5, amb: 2.2, exp: 0.55, rain: 0 },
@@ -103,16 +100,25 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
   const drift = new THREE.Vector3(), rel = new THREE.Vector3();
 
   // bloom
-  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, rt);
+  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.5, 1.4);
-  composer.addPass(bloom); composer.addPass(new OutputPass());
-  const grade = new ShaderPass(GradeShader); composer.addPass(grade);
+  const bloomFx = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 0.9, luminanceSmoothing: 0.3, intensity: 1.1, radius: 0.7 });
+  const toneFx = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
+  const cineFx = [new HueSaturationEffect({ saturation: 0.12 }), new BrightnessContrastEffect({ contrast: 0.08 }), new VignetteEffect({ offset: 0.32, darkness: 0.55 })];
+  const aberr = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.3 }); // getaran lensa saat ledakan/terkena
+  let pass = null, passKey = '';
+  const buildPass = (bloomOn, cineOn) => { // susun ulang hanya bila pilihan efek berubah
+    const key = `${bloomOn}${cineOn}`; if (key === passKey) return; passKey = key;
+    if (pass) composer.removePass(pass);
+    pass = new EffectPass(camera, new SMAAEffect(), ...(bloomOn ? [bloomFx] : []), toneFx, ...(cineOn ? [...cineFx, aberr] : []));
+    composer.addPass(pass);
+  };
+  const bloom = { set enabled(v) { bloom.on = v; } , on: false }, grade = { set enabled(v) { grade.on = v; }, on: false };
 
   const g = { sunDir, weather: WEATHER.cerah, set: null, flash: 1 };
   let W = 1, H = 1;
-  g.resize = (w, h) => { W = w; H = h; renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); };
+  g.resize = (w, h) => { W = w; H = h; renderer.setSize(w, h, false); composer.setSize(w, h, false); };
+  g.shake = (k) => { aberr.offset.set(0.004 * k, 0.003 * k); }; // dipanggil dari game saat ledakan dekat/terkena
 
   // Resolusi otomatis: diturunkan saat frame rate rendah, dinaikkan lagi saat lancar
   g.setDyn = (f) => { const lo = g.lite ? 0.35 : 0.5; g.dyn = Math.max(lo, Math.min(1, f)); renderer.setPixelRatio(Math.max(lo, g.px * g.dyn)); g.resize(W, H); };
@@ -162,6 +168,6 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
       p.needsUpdate = true;
     }
   };
-  g.render = () => { if (g.set && !g.lite && (g.set.bloom || g.set.cine)) composer.render(); else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
+  g.render = (dt = 0.016) => { if (g.set && !g.lite && (g.set.bloom || g.set.cine)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
   return g;
 }

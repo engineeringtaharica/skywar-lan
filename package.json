@@ -10,7 +10,9 @@
     "node": ">=18"
   },
   "dependencies": {
+    "postprocessing": "^6.39.6",
     "three": "^0.170.0",
+    "three-mesh-bvh": "^0.10.1",
     "ws": "^8.18.0"
   }
 }
