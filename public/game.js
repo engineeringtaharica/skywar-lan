@@ -9,6 +9,10 @@ const { PLANES, ALL, MAPS, MODES, MAX_BOTS, REARM, ERAS, CTF, TIMES, BOT_LV, RAC
 let selLo = 'std';
 import { airframe, rhoAt, thrust, loadKg } from './aero.js';
 import { buildGround } from './ground.js';
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast; // raycast cepat dengan BVH
+const bulletRay = new THREE.Raycaster(); bulletRay.firstHitOnly = true;
+let solids = [], solidsAt = 0;
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TEAM_CSS = ['#4f9bff', '#ff5a4d', '#ffb020'], TEAM_NAME = ['BIRU', 'MERAH', 'NETRAL'];
@@ -191,7 +195,7 @@ const onMsg = {
     if (w.type === 'bomb') bombs.push({ p, v: d.multiplyScalar(o.d.s), mine: false });
     else { const dist = p.distanceTo(camera.position); if (dist < 1500) snd.gun(w, (1 - dist / 1500) * 0.5); addTracer(p, d.multiplyScalar(w.speed + o.d.s), w.life, w.type === 'rocket', 0); }
   },
-  hit(m) { explode(new V3().fromArray(m.p), 6); if (m.v === me.air) { hurt = 0.5; snd.clank(); if (ctrl && Math.random() < 0.1) partHit(); } else if (m.a === me.air) hitMark = 0.25; },
+  hit(m) { explode(new V3().fromArray(m.p), 6); if (m.v === me.air) { hurt = 0.5; snd.clank(); if (gfx.shake) gfx.shake(0.5); if (ctrl && Math.random() < 0.1) partHit(); } else if (m.a === me.air) hitMark = 0.25; },
   ex(m) { const p = new V3().fromArray(m.p); if (p.y < 0) p.y = world.height(p.x, p.z) + 10; explode(p, m.big ? 200 : 45); },
   fl(m) { const o = air.get(m.o); if (o) for (let i = 0; i < 4; i++) flares.push({ p: o.mesh.position.clone(), v: o.vel.clone().multiplyScalar(0.6).add(new V3((Math.random() - 0.5) * 40, -20 - Math.random() * 30, (Math.random() - 0.5) * 40)), life: 3.5 }); },
   kill(m) {
@@ -831,6 +835,7 @@ function explode(p, size) {
   m.position.copy(p); scene.add(m); booms.push({ m, t: 0, size });
   const n = Math.min(28, 3 + size / 5), jit = Math.max(3, size * 0.6); // bola api + asap hitam yang mengembang
   for (let i = 0; i < n; i++) { fireFx.add(p, fxT, jit); darkFx.add(p, fxT + 0.15, jit * 1.2); }
+  { const d = p.distanceTo(camera.position); if (d < 700 && gfx.shake) gfx.shake((1 - d / 700) * Math.min(1, size / 40)); } // getaran lensa
   if (size > 30) { const d = p.distanceTo(camera.position); if (d < 7000) snd.boom((1 - d / 7000) ** 2 * Math.min(1, size / 90)); }
 }
 let smokeAcc = 0, fireAcc = 0;
@@ -839,6 +844,18 @@ function effects(dt, t) {
   smokeAcc += dt; const doSmoke = smokeAcc > 0.04; if (doSmoke) smokeAcc = 0;
   for (let i = tracers.length - 1; i >= 0; i--) {
     const b = tracers[i]; b.life -= dt;
+    const stepLen = b.v.length() * dt;
+    if (solids.length && b.p.distanceToSquared(camera.position) < 9e6) { // titik tumbukan tepat (BVH), lalu debu & percikan api
+      bulletRay.set(b.p, _c.copy(b.v).divideScalar(stepLen / dt)); bulletRay.far = stepLen;
+      const hit = bulletRay.intersectObjects(solids, false)[0];
+      if (hit) {
+        b.p.copy(hit.point); const s = world.hit(_a.copy(hit.point).addScaledVector(bulletRay.ray.direction, 2));
+        if (s && b.dmg) send({ t: 'bhit', k: s.k, dmg: b.dmg, hm: s.hm });
+        if (b.rocket) explode(b.p.clone(), 30);
+        else { for (let k = 0; k < 3; k++) darkFx.add(b.p, t - 4, 1.5); fireFx.add(b.p, t - 0.5, 0.8); } // debu kecil + percikan
+        b.life = 0; tracers.splice(i, 1); continue;
+      }
+    }
     b.p.addScaledVector(b.v, dt);
     const s = world.hit(b.p), ground = b.p.y < world.height(b.p.x, b.p.z);
     if (s || ground) { // mengenai bangunan atau tanah
@@ -885,6 +902,7 @@ function effects(dt, t) {
       if (high && Math.random() < 0.5) { _c.set(sx * half * 0.3, -0.5, sp0.vis.len * 0.6).applyQuaternion(o.mesh.quaternion).add(o.mesh.position); contrailFx.add(_c, t, 0.8); }
     }
   }
+  if (t - solidsAt > 3) { solidsAt = t; solids = world.solids ? world.solids() : []; } // daftar permukaan diperbarui tiap 3 dtk
   fxT = t; fireFx.update(t, dt); darkFx.update(t, dt); smokeFx.update(t, dt); vaporFx.update(t, dt); contrailFx.update(t, dt);
   const fp = flGeo.attributes.position; n = 0;
   for (let i = flares.length - 1; i >= 0; i--) {
