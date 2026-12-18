@@ -92,6 +92,39 @@ function facadeTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 // Peta normal butiran halus agar tanah tidak tampak licin dari dekat
+
+// Detail tanah saat terbang rendah: citra satelit buram dari dekat, jadi kartu grafis menambahkan butiran
+// (rumput/tanah) dan warna batu di lereng curam. Hanya terlihat dalam ±3 km dari kamera; tanpa tekstur tambahan.
+function groundDetail(m, fadeEdge) {
+  m.onBeforeCompile = (sh) => {
+    if (fadeEdge) sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n#ifdef USE_MAP\n{ vec2 e = min(vMapUv, 1.0 - vMapUv); diffuseColor.a *= smoothstep(0.0, 0.08, min(e.x, e.y)); }\n#endif');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWPos; varying vec3 vWNrm;
+float gdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gdH(i), gdH(i + vec2(1, 0)), f.x), mix(gdH(i + vec2(0, 1)), gdH(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{ float gdD = distance(vWPos, cameraPosition), gdF = 1.0 - smoothstep(500.0, 3000.0, gdD);
+  float n1 = gdN(vWPos.xz * 0.4), n2 = gdN(vWPos.xz * 0.06), n3 = gdN(vWPos.xz * 2.1);
+  float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
+  diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF); }`);
+  };
+  return m;
+}
+
+// ---------- Pepohonan: ditanam di bagian citra satelit yang berwarna hijau (taman, hutan, kebun).
+// Dua jenis pohon (rindang dan cemara), digambar sekaligus dengan InstancedMesh supaya ringan.
+function treeKit() {
+  const part = (geo, col, y) => { geo.translate(0, y, 0); const c = new THREE.Color(col), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = 0.85 + Math.random() * 0.3; a[i * 3] = c.r * k; a[i * 3 + 1] = c.g * k; a[i * 3 + 2] = c.b * k; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo.toNonIndexed ? geo.toNonIndexed() : geo; };
+  const merge = (list) => { const pos = [], col = []; for (const g of list) { const q = g.index ? g.toNonIndexed() : g; pos.push(...q.attributes.position.array); col.push(...q.attributes.color.array); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; };
+  const broad = merge([part(new THREE.CylinderGeometry(0.35, 0.5, 4, 5), 0x5a4330, 2), part(new THREE.IcosahedronGeometry(3.2, 0), 0x5e9a40, 6.2), part(new THREE.IcosahedronGeometry(2.4, 0), 0x6fae4a, 8)]);
+  const pine = merge([part(new THREE.CylinderGeometry(0.3, 0.45, 3, 5), 0x4e3a2a, 1.5), part(new THREE.ConeGeometry(2.8, 6, 7), 0x46803a, 5.5), part(new THREE.ConeGeometry(2, 4.5, 7), 0x52904a, 8.5)]);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  return { broad, pine, mat };
+}
 function grainNormal() {
   const N = 128, h = new Float32Array(N * N), c = document.createElement('canvas'); c.width = c.height = N;
   for (let i = 0; i < N * N; i++) h[i] = Math.random();
@@ -152,13 +185,13 @@ export function createWorld(scene) {
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) pos.setY(i, surf(x0 + size / 2 + pos.getX(i), z0 + size / 2 + pos.getZ(i)) + L.lift);
         geo.computeVertexNormals();
-        const mat = new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3) });
+        const mat = groundDetail(new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3), transparent: true }), true);
         const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x0 + size / 2, 0, z0 + size / 2); mesh.visible = false; mesh.receiveShadow = true; mesh.renderOrder = li + 1;
         const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
         if (w.proj.synthetic) { mat.map = city.paint(x0, z0, size, 512); mesh.visible = true; w.stats.detail++; }
         else texLoader.load(tileUrl('sat', ...key.split('/')), (tex) => {
           if (token !== w.token || dTiles.get(key) !== entry) return tex.dispose();
-          tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+          tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = window.SKYWAR_LITE ? 2 : 8;
           mat.map = tex; mat.needsUpdate = true; mesh.visible = true; w.stats.detail++;
         }, undefined, () => { w.stats.detailFail++; });
       }
@@ -276,7 +309,7 @@ export function createWorld(scene) {
       const a = spots[v], n = Math.min(a.length / 3, max - treeAt.n, Math.ceil(max / 10)); if (n <= 0) return;
       const im = new THREE.InstancedMesh(geo, treeAt.kit.mat, n);
       for (let q = 0; q < n; q++) { const s = 0.8 + Math.random() * 0.9; Q.setFromAxisAngle(Y, Math.random() * 6.28); M.compose(P.set(a[q * 3], a[q * 3 + 1] - 0.3, a[q * 3 + 2]), Q, S.set(s, s * (0.85 + Math.random() * 0.4), s)); im.setMatrixAt(q, M); }
-      im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); treeAt.n += n; w.stats.trees = treeAt.n;
+      im.castShadow = !window.SKYWAR_LITE; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); treeAt.n += n; w.stats.trees = treeAt.n;
     });
   }
   function addBuildings(list) {
@@ -298,8 +331,9 @@ export function createWorld(scene) {
       const bay = cls === 2 ? 3.2 : cls === 1 ? 5 : 4.2, floor = cls === 2 ? 3.6 : 3.4;
       for (let i = 0; i < n; i++) {
         const p = pts[i], q = pts[(i + 1) % n], len = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / bay)), vt = Math.max(1, Math.round((top - base) / floor));
-        push(p.x, base, p.y, wall, shade, 0, 0); push(q.x, top, q.y, wall, shade, len, vt); push(q.x, base, q.y, wall, shade, len, 0);
-        push(p.x, base, p.y, wall, shade, 0, 0); push(p.x, top, p.y, wall, shade, 0, vt); push(q.x, top, q.y, wall, shade, len, vt);
+        const ao = shade * 0.55; // kaki gedung lebih gelap: terlihat menapak tanah walau bayangan mati
+        push(p.x, base, p.y, wall, ao, 0, 0); push(q.x, top, q.y, wall, shade, len, vt); push(q.x, base, q.y, wall, ao, len, 0);
+        push(p.x, base, p.y, wall, ao, 0, 0); push(p.x, top, p.y, wall, shade, 0, vt); push(q.x, top, q.y, wall, shade, len, vt);
       }
       let r = 0; for (const p of pts) r = Math.max(r, Math.hypot(p.x - cx, p.y - cz));
       addStruct({ k: 'B' + idx, b: cls, base, top, v0, v1: o.pos.length / 3, hm: Math.round(Math.max(30, Math.min(800, area * hgt / 150))) }, [{ x: cx, z: cz, r: Math.min(r, Math.sqrt(area / Math.PI) * 1.25) }]);
@@ -427,6 +461,10 @@ export function createWorld(scene) {
       if (token === w.token) progress(`Memuat medan… ${++done}/${tiles.length}`);
     }));
     if (token !== w.token) return;
+    for (let pass = 0; pass < 2; pass++) for (let j = 1; j < G - 1; j++) for (let i = 1; i < G - 1; i++) { // paku/lubang palsu dari data elevasi yang rusak
+      const k = j * G + i, nb = [grid[k - 1], grid[k + 1], grid[k - G], grid[k + G]], mx = Math.max(...nb), mn = Math.min(...nb);
+      if (grid[k] > mx + 40 * relief || grid[k] < mn - 40 * relief) grid[k] = (nb[0] + nb[1] + nb[2] + nb[3]) / 4;
+    }
     w.grid = grid;
     st.elevFail = failed; st.hMin = Math.round(hMin === Infinity ? 0 : hMin); st.hMax = Math.round(hMax);
 
@@ -445,7 +483,7 @@ export function createWorld(scene) {
       if (map.synthetic) { m.map = city.paint(w.ox + c.i * tile, w.oz + c.j * tile, tile, 512); m.color.set(0xffffff); st.satOk++; }
       else if (c.y >= 0 && c.y < n) loader.load(tileUrl('sat', TZ, c.x, c.y), (tex) => {
         if (token !== w.token) return tex.dispose();
-        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = window.SKYWAR_LITE ? 2 : 8;
         m.map = tex; m.color.set(0xffffff); m.needsUpdate = true; st.satOk++;
         plantTrees(tex.image, w.ox + c.i * tile, w.oz + c.j * tile, tile, token);
       }, undefined, () => { st.satFail++; });
