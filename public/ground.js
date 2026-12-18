@@ -73,7 +73,11 @@ export function buildGround(spec) {
     const m = cloneSkinned(gltf.scene), holder = new THREE.Group();
     m.rotation.y = cfg.rotY; holder.add(m);
     const mixer = new THREE.AnimationMixer(m);
-    if (gltf.animations[0]) { mixer.clipAction(gltf.animations[0]).play(); mixer.update(0.01); }
+    const clip = gltf.animations[0] && gltf.animations[0].clone();
+    if (clip) { // gerakan berpindah tempat dari file dibuang: posisi diatur server, animasi hanya menggerakkan tubuh
+      clip.tracks = clip.tracks.filter((t) => !/\.(position|scale)$/.test(t.name));
+      mixer.clipAction(clip).play(); mixer.update(0.01);
+    }
     holder.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(holder, true), s = cfg.h * k / Math.max(1e-3, box.max.y - box.min.y);
     holder.scale.setScalar(s); holder.position.set(-(box.min.x + box.max.x) / 2 * s, -box.min.y * s - spec.cy, -(box.min.z + box.max.z) / 2 * s);
@@ -82,7 +86,6 @@ export function buildGround(spec) {
     root.userData.mouth.set(0, cfg.h * k * 0.8 - spec.cy, -len * 0.48); // api keluar dari depan atas (kepala)
     root.add(holder); made.g.visible = false;
     root.userData.mixer = mixer;
-    root.userData.setLod = (far) => { holder.visible = !far; made.g.visible = !!far; };
   });
   return root;
 }

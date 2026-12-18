@@ -1,2 +1,7 @@
 node_modules/
 cache/
+*.log
+cert.pem
+key.pem
+*.orig
+*.rej
