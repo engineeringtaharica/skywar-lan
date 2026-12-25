@@ -16,10 +16,10 @@ export const WEATHER = {
 // detail = radius lapisan citra tajam [zoom 15, zoom 17] dalam petak
 export const QUALITY = {
   hemat: { name: 'Hemat (HP / PC lama)', px: 0.6, shadow: 1024, clouds: 0, detail: [0, 0], lite: 1, far: 16000, trees: 0 }, // resolusi 60%, tanpa bayangan/efek/model 3D berat
-  rendah: { name: 'Rendah', px: 1, shadow: 1024, clouds: 0.4, detail: [0, 0], trees: 4000 },
-  sedang: { name: 'Sedang', px: 1.5, shadow: 2048, clouds: 0.7, detail: [2, 0], trees: 12000 },
-  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [3, 2], trees: 25000 },
-  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [4, 3], trees: 40000 },
+  rendah: { name: 'Rendah', px: 0.85, shadow: 1024, clouds: 0.25, detail: [0, 0], trees: 2500 },
+  sedang: { name: 'Sedang', px: 1.25, shadow: 2048, clouds: 0.55, detail: [2, 0], trees: 7000 },
+  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [3, 2], trees: 14000 },
+  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [4, 3], trees: 24000 },
 };
 // Sentuhan akhir sinematik: kontras, saturasi, dan vinyet
 const GradeShader = {
@@ -70,18 +70,43 @@ export function createGfx(renderer, scene, camera) {
   const sunDir = new THREE.Vector3(0, 1, 0);
   scene.fog = new THREE.Fog(0xb7cde6, 3000, 55000);
   // laut: permukaan mengilap dengan riak bergerak, memantulkan langit dan matahari
-  const seaN = waterNormal(); seaN.repeat.set(1700, 1700);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(600000, 600000), new THREE.MeshStandardMaterial({ color: 0x0e3f5c, roughness: 0.16, metalness: 0.05, normalMap: seaN, normalScale: new THREE.Vector2(0.4, 0.4) }));
-  const seaT = { value: 0 }; // air: dua lapis riak bergerak berlawanan (tidak terlihat berulang) + warna laut dalam/dangkal menurut sudut pandang
-  sea.material.onBeforeCompile = (sh) => {
-    sh.uniforms.seaT = seaT;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float seaT;')
-      .replace('#include <normal_fragment_maps>', `vec3 nA = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0, nB = texture2D(normalMap, vNormalMapUv * 0.27 + vec2(-seaT * 0.0011, seaT * 0.0017)).xyz * 2.0 - 1.0;
-vec3 mapN = normalize(vec3((nA.xy + nB.xy) * normalScale, nA.z * nB.z)); normal = normalize(tbn * mapN);`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 3.0); diffuseColor.rgb = mix(diffuseColor.rgb * 0.75, diffuseColor.rgb * 1.6 + vec3(0.02, 0.06, 0.07), fres);`);
-  };
-  sea.rotation.x = -Math.PI / 2; sea.position.y = -0.4; sea.receiveShadow = true; scene.add(sea);
+  // laut: gelombang prosedural ringan (jumlah 5 gelombang berarah + riak halus, dihitung di shader, tanpa tekstur):
+  // warna dalam/dangkal, pantulan langit menurut sudut (fresnel), kilau matahari, buih di puncak gelombang.
+  const seaT = { value: 0 }, seaCol = { value: new THREE.Color(0x0e3f5c) }, seaSky = { value: new THREE.Color(0xb7cde6) }, seaSun = { value: new THREE.Vector3(0, 1, 0) }, seaSunI = { value: 1 };
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(600000, 600000), new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), fog: true,
+    vertexShader: `varying vec3 vW; varying vec3 vV;
+      #include <fog_pars_vertex>
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform float seaT; uniform vec3 seaCol, seaSky, seaSun; uniform float seaSunI; varying vec3 vW; varying vec3 vV;
+      #include <fog_pars_fragment>
+      vec3 wave(vec2 p, vec2 d, float len, float amp, float spd) { float k = 6.2832 / len, f = k * (dot(d, p) - spd * seaT); return vec3(d * (amp * k * cos(f)), amp * sin(f)); }
+      void main() {
+        float dist = length(vV); float fade = clamp(1.0 - dist / 9000.0, 0.08, 1.0); // jauh: gelombang diratakan agar tidak berkedip
+        vec2 p = vW.xz; vec3 g = vec3(0.0);
+        g += wave(p, normalize(vec2(1.0, 0.3)), 90.0, 0.9, 6.0); g += wave(p, normalize(vec2(-0.4, 1.0)), 47.0, 0.45, 4.6);
+        g += wave(p, normalize(vec2(0.8, -0.7)), 23.0, 0.2, 3.3); g += wave(p, normalize(vec2(-1.0, -0.2)), 11.0, 0.08, 2.4); g += wave(p, normalize(vec2(0.2, 1.0)), 5.3, 0.035, 1.6);
+        vec3 n = normalize(vec3(-g.x * fade, 1.0, -g.y * fade));
+        vec3 v = normalize(vV), l = normalize(seaSun);
+        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        vec3 deep = seaCol * (0.55 + 0.45 * max(l.y, 0.0)), shallow = seaCol * 1.7 + vec3(0.0, 0.05, 0.05);
+        vec3 col = mix(deep, shallow, clamp(g.z * 0.6 + 0.4, 0.0, 1.0) * 0.5);
+        col = mix(col, seaSky, fres);
+        float spec = pow(max(dot(reflect(-l, n), v), 0.0), 220.0) * 6.0 + pow(max(dot(reflect(-l, n), v), 0.0), 20.0) * 0.25;
+        col += vec3(1.0, 0.92, 0.75) * spec * seaSunI;
+        col += vec3(0.85) * smoothstep(0.95, 1.4, g.z) * fade * 0.5; // buih di puncak gelombang
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  }));
+  Object.assign(sea.material.uniforms, { seaT, seaCol, seaSky, seaSun, seaSunI });
+  sea.material.color = seaCol.value; // dipakai pengaturan cuaca
+  const seaN = { offset: { x: 0, y: 0 } };
+  sea.rotation.x = -Math.PI / 2; sea.position.y = -0.4; scene.add(sea);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(), envSky = new Sky(); envSky.scale.setScalar(10000); envScene.add(envSky);
   let envRT = null;
@@ -129,6 +154,7 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
   g.apply = (set) => {
     g.set = set;
     const wx = g.weather = WEATHER[set.weather] || WEATHER.cerah, q = QUALITY[set.quality] || QUALITY.sedang;
+    window.SKYWAR_HEAVY = ['tinggi', 'ultra'].includes(set.quality); window.SKYWAR_ULTRA = set.quality === 'ultra'; // bayangan gedung (Tinggi+) dan pohon (Ultra)
     window.SKYWAR_NIGHT = wx.night || (wx === WEATHER.senja ? 0.5 : 0); for (const m of window.SKYWAR_GLOW || []) m.emissiveIntensity = window.SKYWAR_NIGHT; // jendela menyala
     sky.visible = !wx.night; scene.background = wx.night ? new THREE.Color(0x0b1220) : null; // langit malam gelap
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
@@ -156,7 +182,7 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
   // focus = posisi pesawat sendiri (pusat bayangan), vel = kecepatan kamera (untuk arah garis hujan)
   g.update = (dt, focus, vel) => {
     sky.position.copy(camera.position);
-    seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025; seaT.value += dt;
+    seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025; seaT.value += dt; seaSun.value.copy(sunDir); if (scene.fog) seaSky.value.copy(scene.fog.color); seaSunI.value = g.weather.sun / 6.5;
     clouds.position.set(0, 0, 0);
     if (renderer.shadowMap.enabled) {
       const d = Math.max(90, Math.min(700, camera.position.distanceTo(focus) * 2.2)), c = sun.shadow.camera;

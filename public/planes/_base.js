@@ -187,6 +187,14 @@ function makePivotForObjects(root, objects, addBlurDisc = false) {
   const box = exactBoxOf(root, objects);
   if (box.isEmpty()) return null;
   const ctr = box.getCenter(new THREE.Vector3());
+  { // poros = rata-rata titik bilah (bilah simetris → tepat di tengah hub), bukan tengah kotak pembatas yang bergeser saat bilah miring
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), v = new THREE.Vector3(), sum = new THREE.Vector3(); let n = 0;
+    for (const o of objects) o.traverse((m) => {
+      if (!m.isMesh) return; const M = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), p = m.geometry.attributes.position, ix = m.geometry.index;
+      const cnt = ix ? ix.count : p.count; for (let i = 0; i < cnt; i += 3) { v.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(M); sum.add(v); n++; }
+    });
+    if (n) { sum.divideScalar(n); ctr.x = sum.x; ctr.y = sum.y; }
+  }
   const piv = new THREE.Group();
   piv.position.copy(ctr);
   root.add(piv);

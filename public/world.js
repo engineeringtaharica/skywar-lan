@@ -187,7 +187,7 @@ export function createWorld(scene) {
         geo.computeVertexNormals();
         const mat = groundDetail(new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3), transparent: true }), true);
         const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x0 + size / 2, 0, z0 + size / 2); mesh.visible = false; mesh.receiveShadow = true; mesh.renderOrder = li + 1;
-        const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
+        mesh.renderOrder = -1; const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
         if (w.proj.synthetic) { mat.map = city.paint(x0, z0, size, 512); mesh.visible = true; w.stats.detail++; }
         else texLoader.load(tileUrl('sat', ...key.split('/')), (tex) => {
           if (token !== w.token || dTiles.get(key) !== entry) return tex.dispose();
@@ -309,7 +309,7 @@ export function createWorld(scene) {
       const a = spots[v], n = Math.min(a.length / 3, max - treeAt.n, Math.ceil(max / 10)); if (n <= 0) return;
       const im = new THREE.InstancedMesh(geo, treeAt.kit.mat, n);
       for (let q = 0; q < n; q++) { const s = 0.8 + Math.random() * 0.9; Q.setFromAxisAngle(Y, Math.random() * 6.28); M.compose(P.set(a[q * 3], a[q * 3 + 1] - 0.3, a[q * 3 + 2]), Q, S.set(s, s * (0.85 + Math.random() * 0.4), s)); im.setMatrixAt(q, M); }
-      im.castShadow = !window.SKYWAR_LITE; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); treeAt.n += n; w.stats.trees = treeAt.n;
+      im.castShadow = !!window.SKYWAR_ULTRA; im.receiveShadow = true; im.computeBoundingSphere(); group.add(im); treeAt.n += n; w.stats.trees = treeAt.n;
     });
   }
   function addBuildings(list) {
@@ -369,7 +369,7 @@ export function createWorld(scene) {
       const m = new THREE.Mesh(geo, cls === 2 && !window.SKYWAR_LITE ? new THREE.MeshStandardMaterial({ ...opt, metalness: 0.75, roughness: 0.18 }) : new THREE.MeshLambertMaterial(opt));
       (window.SKYWAR_GLOW = window.SKYWAR_GLOW || []).push(m.material);
       if (window.SKYWAR_NIGHT) m.material.emissiveIntensity = window.SKYWAR_NIGHT;
-      m.castShadow = m.receiveShadow = true;
+      m.castShadow = !!window.SKYWAR_HEAVY; m.receiveShadow = true;
       group.add(m);
       return { geo, pos0: Float32Array.from(o.pos), col0: Float32Array.from(o.col) };
     });
