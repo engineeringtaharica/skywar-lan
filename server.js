@@ -81,8 +81,17 @@ function getBuildings(idx) {
   return cached(path.join(CACHE, 'buildings', map.id + '-v2.json'), async () => { // v2: dengan jenis, bentuk atap dan warna
     const a = `${map.lat},${map.lon}`;
     const q = `[out:json][timeout:50];(way["building"]["height"](around:7000,${a});way["building"]["building:levels"](around:7000,${a});way["building"](around:1800,${a}););out geom 12000;`;
-    const buf = await download(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 70000 });
-    return Buffer.from(JSON.stringify(simplifyBuildings(map, JSON.parse(buf.toString()))));
+    // Server Overpass sering sibuk / membatasi: coba beberapa cermin, lalu pakai cache lama (v1) bila semua gagal
+    let err;
+    for (const u of [OVERPASS, 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
+      try {
+        const buf = await download(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 90000 });
+        return Buffer.from(JSON.stringify(simplifyBuildings(map, JSON.parse(buf.toString()))));
+      } catch (e) { err = e; console.warn(`[bangunan] ${map.id}: ${new URL(u).host} gagal (${e.message}), coba berikutnya`); }
+    }
+    const old = path.join(CACHE, 'buildings', map.id + '.json');
+    if (fs.existsSync(old)) return fs.readFileSync(old);
+    throw err;
   });
 }
 

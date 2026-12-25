@@ -109,12 +109,13 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
   const toneFx = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const cineFx = [new HueSaturationEffect({ saturation: 0.12 }), new BrightnessContrastEffect({ contrast: 0.08 }), new VignetteEffect({ offset: 0.32, darkness: 0.55 })];
   const aberr = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.3 }); // getaran lensa saat ledakan/terkena
-  let pass = null, passKey = '';
+  let pass = null, pass2 = null, passKey = '';
   const buildPass = (bloomOn, cineOn) => { // susun ulang hanya bila pilihan efek berubah
     const key = `${bloomOn}${cineOn}`; if (key === passKey) return; passKey = key;
-    if (pass) composer.removePass(pass);
-    pass = new EffectPass(camera, new SMAAEffect(), ...(bloomOn ? [bloomFx] : []), toneFx, ...(cineOn ? [...cineFx, aberr] : []));
+    for (const p of [pass, ...(pass2 || [])]) if (p) composer.removePass(p);
+    pass = new EffectPass(camera, ...(bloomOn ? [bloomFx] : []), toneFx, ...(cineOn ? cineFx : []));
     composer.addPass(pass);
+    pass2 = [...(cineOn ? [new EffectPass(camera, aberr)] : []), new EffectPass(camera, new SMAAEffect())]; for (const p of pass2) composer.addPass(p); // efek konvolusi (SMAA, getaran lensa) tidak boleh digabung: pass sendiri
   };
   const bloom = { set enabled(v) { bloom.on = v; } , on: false }, grade = { set enabled(v) { grade.on = v; }, on: false };
 

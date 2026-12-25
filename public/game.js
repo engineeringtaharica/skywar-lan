@@ -9,6 +9,7 @@ const { PLANES, ALL, MAPS, MODES, MAX_BOTS, REARM, ERAS, CTF, TIMES, BOT_LV, RAC
 let selLo = 'std';
 import { airframe, rhoAt, thrust, loadKg } from './aero.js';
 import { buildGround } from './ground.js';
+import * as hangar from './hangar.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast; // raycast cepat dengan BVH
 const bulletRay = new THREE.Raycaster(); bulletRay.firstHitOnly = true;
@@ -126,6 +127,7 @@ const locked = () => document.pointerLockElement === $('gl');
 const fd = { g: 1, vs: 0, aoa: 0, pitch: 0, roll: 0, vel: new V3(), prev: new V3(), ok: false }; // data terbang untuk HUD
 const cool = [0, 0, 0, 0, 0];
 const rearm = { prog: 0, wait: 0, near: false, okAlt: true, okSpd: true, dist: 0, maxSpd: 0 };
+let streak = 0, streakAt = 0, killMark = 0;
 let localAmmo = [], flareCool = 0, hitMark = 0, hurt = 0, noteText = '', noteT = 0, endText = '', endT = 0, killedBy = '';
 let crashWhy = '';
 let menuOpen = true, paused = false, selPlane = 0, selTeam = 0, ctrl = false;
@@ -197,12 +199,16 @@ const onMsg = {
     if (w.type === 'bomb') bombs.push({ p, v: d.multiplyScalar(o.d.s), mine: false });
     else { const dist = p.distanceTo(camera.position); if (dist < 1500) snd.gun(w, (1 - dist / 1500) * 0.5); addTracer(p, d.multiplyScalar(w.speed + o.d.s), w.life, w.type === 'rocket', 0); }
   },
-  hit(m) { explode(new V3().fromArray(m.p), 6); if (m.v === me.air) { hurt = 0.5; snd.clank(); if (gfx.shake) gfx.shake(0.5); if (ctrl && Math.random() < 0.1) partHit(); } else if (m.a === me.air) hitMark = 0.25; },
+  hit(m) { explode(new V3().fromArray(m.p), 6); if (m.v === me.air) { hurt = 0.5; snd.clank(); if (gfx.shake) gfx.shake(0.5); if (ctrl && Math.random() < 0.1) partHit(); } else if (m.a === me.air) { hitMark = 0.25; snd.blip(1900, 0.035, 'square', 0.06); } },
   ex(m) { const p = new V3().fromArray(m.p); if (p.y < 0) p.y = world.height(p.x, p.z) + 10; explode(p, m.big ? 200 : 45); },
   fl(m) { const o = air.get(m.o); if (o) for (let i = 0; i < 4; i++) flares.push({ p: o.mesh.position.clone(), v: o.vel.clone().multiplyScalar(0.6).add(new V3((Math.random() - 0.5) * 40, -20 - Math.random() * 30, (Math.random() - 0.5) * 40)), life: 3.5 }); },
   kill(m) {
     explode(new V3().fromArray(m.p), 70);
-    if (m.a === me.air && me.role !== 'menu' && m.v !== me.air) notice(`Musuh jatuh: ${m.vn}`, 4);
+    if (m.a === me.air && me.role !== 'menu' && m.v !== me.air) { // konfirmasi kill + beruntun
+      const nowS = performance.now() / 1000; streak = nowS - streakAt < 10 ? streak + 1 : 1; streakAt = nowS; killMark = 0.9; snd.blip(520, 0.12, 'triangle', 0.12); setTimeout(() => snd.blip(880, 0.16, 'triangle', 0.12), 110);
+      notice((['', '', 'DOUBLE KILL! ', 'TRIPLE KILL! ', 'MULTI KILL! '][Math.min(4, streak)] || '') + `Musuh jatuh: ${m.vn}`, 4);
+    }
+    wreck(new V3().fromArray(m.p), (air.get(m.v) || {}).vel); // pesawat pecah: serpihan terbakar berjatuhan
     feed(m.a ? [[m.an, m.at], [` ✈ ${m.w} → `, -1], [m.vn, m.vt]] : [[m.vn, m.vt], [` ${m.w === 'keluar' ? 'keluar' : 'jatuh'}`, -1]]);
     if (m.v === me.air && me.role !== 'menu') {
       me.dead = true; me.deadAt = performance.now(); sim.on = false; if (m.a && m.a !== me.air) startKc(m.a, m.an, me.deadAt); killedBy = m.a ? `Ditembak jatuh oleh ${m.an} (${m.w})` : crashWhy || 'Pesawat jatuh'; crashWhy = '';
@@ -352,7 +358,21 @@ function pilotName() {
   try { localStorage.setItem('skywar-name', n); } catch { /* abaikan */ }
   return n;
 }
+$('menu').append($('planes'), $('deploy')); // kartu pesawat & tombol TERBANG lepas dari panel kiri
+function planeInfo(p) { // panel info pesawat di samping model 3D hangar
+  const bar = (v, max) => `<i style="width:${Math.max(4, Math.min(100, v / max * 100))}%"></i>`;
+  $('pInfo').innerHTML = `<span class="era">${p.era} · ${p.country} · ${p.year}</span><h3>${p.name}</h3>` +
+    `<div class="kv"><span>Kecepatan maks.</span><b>${Math.round(p.max * 3.6)} km/j</b><em>${bar(p.max, 700)}</em></div>` +
+    `<div class="kv"><span>Lincah (roll)</span><b>${p.roll.toFixed(1)}</b><em>${bar(p.roll, 5)}</em></div>` +
+    `<div class="kv"><span>Tarikan (pitch)</span><b>${p.pitch.toFixed(1)}</b><em>${bar(p.pitch, 2.5)}</em></div>` +
+    `<div class="kv"><span>Ketahanan</span><b>HP ${p.hp}</b><em>${bar(p.hp, 200)}</em></div>` +
+    `<div class="wpn">${p.weapons.map((w) => `<span>${w.name} <small>×${w.ammo}</small></span>`).join('')}</div>` +
+    `<div class="sub">${p.crew === 2 ? '2 kursi (pilot + kopilot)' : '1 kursi'}${p.flares ? ' · ' + p.flares + ' flare' : ''}</div>`;
+}
+setTimeout(() => { if (!$('lobby').classList.contains('hidden')) hangar.show(PLANES[(Math.random() * PLANES.length) | 0]); }, 0); // lobi: pesawat acak
+window.SKYWAR_MENU_OPEN = () => !$('lobby').classList.contains('hidden') || (menuOpen && !$('menu').classList.contains('hidden'));
 function refreshMenu() {
+  hangar.show(PLANES[selPlane]); planeInfo(PLANES[selPlane]);
   lastMenuRefresh = performance.now();
   document.querySelectorAll('.plane').forEach((b) => { b.classList.toggle('on', +b.dataset.i === selPlane); b.classList.toggle('off', cfg.era !== 'all' && b.dataset.era !== cfg.era); });
   document.querySelectorAll('.team').forEach((b) => b.classList.toggle('on', +b.dataset.t === selTeam));
@@ -845,6 +865,24 @@ function explode(p, size) {
   { const d = p.distanceTo(camera.position); if (d < 700 && gfx.shake) gfx.shake((1 - d / 700) * Math.min(1, size / 40)); } // getaran lensa
   if (size > 30) { const d = p.distanceTo(camera.position); if (d < 7000) snd.boom((1 - d / 7000) ** 2 * Math.min(1, size / 90)); }
 }
+const wrecks = [], wreckGeo = [new THREE.BoxGeometry(5, 0.4, 1.6), new THREE.BoxGeometry(1.4, 1.2, 4.5), new THREE.BoxGeometry(2.4, 1.6, 0.4)], wreckMat = new THREE.MeshLambertMaterial({ color: 0x2a2826 });
+function wreck(p, vel) {
+  if (p.distanceTo(camera.position) > 6000) return;
+  const v0 = vel || new V3();
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(wreckGeo[i % 3], wreckMat); m.position.copy(p); scene.add(m);
+    wrecks.push({ m, v: new V3((Math.random() - 0.5) * 50, Math.random() * 25, (Math.random() - 0.5) * 50).addScaledVector(v0, 0.6), s: new V3(Math.random() * 6, Math.random() * 6, Math.random() * 6), t: 0, fire: i < 2 });
+  }
+}
+function updateWrecks(t, dt) {
+  for (let i = wrecks.length - 1; i >= 0; i--) {
+    const w = wrecks[i]; w.t += dt; w.v.y -= 9.8 * dt; w.v.multiplyScalar(1 - 0.15 * dt); w.m.position.addScaledVector(w.v, dt);
+    w.m.rotation.x += w.s.x * dt; w.m.rotation.y += w.s.y * dt; w.m.rotation.z += w.s.z * dt;
+    if (w.fire && Math.random() < 0.7) { fireFx.add(w.m.position, t, 1.2); darkFx.add(w.m.position, t + 0.2, 2); } else if (Math.random() < 0.3) smokeFx.add(w.m.position, t, 1);
+    const gy = world.height(w.m.position.x, w.m.position.z);
+    if (w.m.position.y < gy || w.t > 9) { if (w.fire && w.m.position.y < gy + 5) explode(w.m.position, 12); scene.remove(w.m); wrecks.splice(i, 1); }
+  }
+}
 let smokeAcc = 0, fireAcc = 0;
 function effects(dt, t) {
   let n = 0; const tp = trGeo.attributes.position;
@@ -910,6 +948,7 @@ function effects(dt, t) {
     }
   }
   if (t - solidsAt > 3) { solidsAt = t; solids = world.solids ? world.solids() : []; } // daftar permukaan diperbarui tiap 3 dtk
+  updateWrecks(t, dt);
   fxT = t; fireFx.update(t, dt); darkFx.update(t, dt); smokeFx.update(t, dt); vaporFx.update(t, dt); contrailFx.update(t, dt);
   const fp = flGeo.attributes.position; n = 0;
   for (let i = flares.length - 1; i >= 0; i--) {
@@ -1214,6 +1253,7 @@ function drawHUD(dt, tsec) {
     const s = toScreen(_a), t0 = toScreen(o.mesh.position);
     if (s) { g2.strokeStyle = '#ffe14a'; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(s[0], s[1], 7, 0, 7); if (t0) { g2.moveTo(t0[0], t0[1]); g2.lineTo(s[0], s[1]); } g2.stroke(); g2.lineWidth = 1; }
   }
+  if (killMark > 0) { killMark -= dt; const k = 14 + (0.9 - killMark) * 30; g2.strokeStyle = `rgba(255,60,50,${Math.min(1, killMark * 2)})`; g2.lineWidth = 4; g2.beginPath(); line(cx - k, cy - k, cx + k, cy + k); line(cx + k, cy - k, cx - k, cy + k); g2.stroke(); g2.lineWidth = 1; }
   if (hitMark > 0) { hitMark -= dt; g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) line(cx + a * 8, cy + b * 8, cx + a * 18, cy + b * 18); g2.stroke(); g2.lineWidth = 1; }
   if (hurt > 0) { hurt -= dt; g2.fillStyle = `rgba(255,30,20,${hurt * 0.5})`; g2.fillRect(0, 0, W, H); }
 

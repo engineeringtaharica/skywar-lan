@@ -109,6 +109,50 @@
   button:hover:not(:disabled) { box-shadow: 0 0 0 1px var(--acc), 0 0 14px #ffc24a55; }
   button:active:not(:disabled) { transform: scale(.97); }
   select, input { border-radius: 6px; }
+
+  /* ===== Menu bergaya AAA (hangar 3D di belakang, panel kaca, aksen emas) ===== */
+  #hangar { position: fixed; inset: 0; z-index: 4; }
+  #lobby, #menu { background: radial-gradient(ellipse at 70% 50%, transparent 30%, #050b12cc 100%) !important; z-index: 5; }
+  #lobby { display: block; padding: 4vh 4vw; z-index: 8 !important; }
+  #lobby.hidden { display: none; }
+  #lobby:not(.hidden) ~ #menu { display: none; }
+  .logo { font: 900 clamp(34px, 5vw, 64px)/0.9 system-ui, sans-serif; letter-spacing: 2px; color: #eaf2ff; text-shadow: 0 4px 24px #000c; font-style: italic; }
+  .logo span { display: inline-block; margin-left: 6px; background: linear-gradient(#f6c453, #c98a12); color: #1a1000; padding: 2px 14px; font-size: .5em; transform: skewX(-12deg); letter-spacing: 6px; vertical-align: middle; }
+  .arc { margin-top: 9vh; display: flex; flex-direction: column; gap: 34px; border-left: 2px solid #c9a22755; padding-left: 0; max-width: 560px; }
+  .arc .it { display: flex; gap: 18px; align-items: flex-start; margin-left: -18px; }
+  .arc .it:nth-child(2) { margin-left: 6px; } .arc .it:nth-child(3) { margin-left: -4px; }
+  .arc .it > i { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: #0d1a28; border: 1px solid #c9a22788; color: #e9c46a; }
+  .arc .it.big > i { width: 52px; height: 52px; font-size: 26px; background: radial-gradient(#f6c453, #b37b10); color: #1a1000; box-shadow: 0 0 0 6px #c9a22733, 0 0 30px #f6c45366; margin-left: -9px; }
+  .arc label { display: block; font-weight: 800; letter-spacing: 3px; color: #c9d6e6; font-size: 15px; margin-bottom: 8px; text-shadow: 0 2px 8px #000; }
+  .arc small { display: block; color: #e9c46a; letter-spacing: 3px; font-weight: 700; margin-top: 4px; border-bottom: 2px solid; border-image: linear-gradient(90deg, #e9c46a, transparent) 1; padding-bottom: 10px; }
+  #mkRoom { background: none !important; border: 0 !important; color: #fff !important; font: 900 clamp(28px, 3.4vw, 46px)/1 system-ui, sans-serif !important; letter-spacing: 1px; padding: 0 !important; text-shadow: 0 3px 18px #000; cursor: pointer; }
+  #mkRoom:hover { color: #f6c453 !important; }
+  #lobby input { background: #0b1520cc; border: 1px solid #c9a22766; color: #fff; }
+  #roomList { max-width: 420px; } #roomList button { margin: 0 6px 6px 0; }
+  #lobbyMsg { position: fixed; left: 4vw; bottom: 4vh; color: var(--acc); }
+  #menu { padding: 0 !important; overflow: hidden !important; }
+  #menu .wrap { max-width: none; height: 100%; display: block; }
+  #menu main { position: absolute; left: 22px; top: 18px; bottom: 190px; width: 360px; overflow: auto; padding: 16px 18px; background: linear-gradient(#0b1622e6, #0b1622b3); border: 1px solid #ffffff14; border-radius: 12px; backdrop-filter: blur(10px); }
+  #menu main h1 { font-style: italic; font-size: 22px; }
+  #menu aside { position: absolute; right: 22px; top: 18px; bottom: 190px; width: 320px; overflow: auto; }
+  #menu aside > div { background: linear-gradient(#0b1622e6, #0b1622b3) !important; border: 1px solid #ffffff14 !important; border-radius: 12px; backdrop-filter: blur(10px); }
+  #pInfo .era { color: #e9c46a; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; font-weight: 700; }
+  #pInfo h3 { margin: 2px 0 10px; font: 900 28px/1.05 system-ui, sans-serif; color: #fff; font-style: italic; }
+  #pInfo .kv { display: grid; grid-template-columns: 1fr auto; font-size: 12px; color: #9fb3c6; margin: 6px 0; }
+  #pInfo .kv b { color: #fff; } #pInfo .kv em { grid-column: 1 / 3; height: 4px; background: #ffffff14; border-radius: 2px; margin-top: 3px; }
+  #pInfo .kv em i { display: block; height: 100%; background: linear-gradient(90deg, #c98a12, #f6c453); border-radius: 2px; }
+  #pInfo .wpn { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 6px; } #pInfo .wpn span { background: #ffffff10; border: 1px solid #ffffff1a; padding: 3px 8px; border-radius: 4px; font-size: 12px; }
+  #pInfo { padding-bottom: 12px; margin-bottom: 10px; border-bottom: 1px solid #ffffff14; }
+  #planes { position: fixed; left: 0; right: 0; bottom: 0; height: 170px; display: flex !important; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 12px 22px; background: linear-gradient(transparent, #050b12f0 30%); z-index: 6; }
+  #planes .eraHead { flex: none; writing-mode: vertical-rl; transform: rotate(180deg); color: #e9c46a; font-size: 11px; letter-spacing: 2px; font-weight: 800; border-right: 1px solid #c9a22755; padding: 0 0 0 6px; text-transform: uppercase; }
+  #planes .plane { flex: none; width: 190px; height: 142px; overflow: hidden; background: linear-gradient(160deg, #1a2a3a, #0c1520) !important; border: 1px solid #ffffff1a !important; border-radius: 8px; transition: transform .15s, border-color .15s; }
+  #planes .plane:hover { transform: translateY(-4px); border-color: #ffffff55 !important; }
+  #planes .plane.on { border-color: #f6c453 !important; box-shadow: 0 0 0 1px #f6c453, 0 6px 24px #f6c45333; }
+  #planes .plane .wp { display: none; }
+  #deploy { position: fixed !important; top: 14px; left: 50%; transform: translateX(-50%) skewX(-10deg); z-index: 7; padding: 12px 54px !important; font: 900 22px system-ui, sans-serif !important; letter-spacing: 2px; color: #1a1000 !important; background: linear-gradient(#ffd56b, #d8960f) !important; border: 0 !important; border-radius: 4px; box-shadow: 0 6px 30px #f6c45355, inset 0 -3px 0 #0003; }
+  #deploy:disabled { filter: grayscale(.8) brightness(.6); }
+  #deploy:not(:disabled):hover { filter: brightness(1.12); }
+  @media (max-width: 900px) { #menu main { position: relative; left: 0; top: 0; width: auto; bottom: auto; margin: 70px 10px 10px; } #menu aside { position: relative; right: 0; top: 0; width: auto; bottom: auto; margin: 10px 10px 190px; } #menu { overflow: auto !important; } #hangar { opacity: .5; } }
 </style>
 </head>
 <body>
@@ -179,23 +223,20 @@
 </div>
 
 <div id="lobby">
-  <div class="card">
-    <h1>SKY WAR <span>LAN</span></h1>
-    <p class="sub">Buat sesi baru lalu bagikan nomornya, atau gabung ke sesi teman.</p>
-    <h2>Sesi baru</h2>
-    <button id="mkRoom" style="background:var(--acc);color:#201500;border:0;font-weight:800;padding:11px 22px">BUAT SESI</button>
-    <h2>Gabung dengan nomor sesi</h2>
-    <div class="row"><input id="roomCode" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off"><button id="joinRoom">Gabung</button></div>
-    <h2>Sesi yang sedang berjalan</h2>
-    <div id="roomList"><span class="sub">Belum ada sesi.</span></div>
-    <div id="lobbyMsg" style="color:var(--acc);margin-top:10px;min-height:20px"></div>
-  </div>
+  <div class="logo"><b>SKY WAR</b><span>LAN</span></div>
+  <nav class="arc">
+    <div class="it big"><i>+</i><div><button id="mkRoom">BUAT SESI</button><small>PETA · MODE · CUACA</small></div></div>
+    <div class="it"><i>#</i><div><label>GABUNG NOMOR SESI</label><div class="row"><input id="roomCode" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off"><button id="joinRoom">GABUNG</button></div></div></div>
+    <div class="it"><i>≡</i><div><label>SESI BERJALAN</label><div id="roomList"><span class="sub">Belum ada sesi.</span></div></div></div>
+  </nav>
+  <div id="lobbyMsg"></div>
 </div>
 
 <div id="menu">
   <div class="wrap">
     <main>
       <h1>SKY WAR <span>LAN</span></h1>
+      <div id="pInfo"></div>
       <p class="sub"><span id="roomTag"></span> <button id="leaveRoom" style="padding:2px 8px;font-size:12px">Keluar sesi</button></p>
       <p class="sub"><span id="mapName">Menghubungkan…</span> · <span id="modeName"></span> · <span id="online"></span></p>
       <div id="mapStat" class="sub"></div>

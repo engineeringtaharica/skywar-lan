@@ -49,12 +49,12 @@ export function loadGlbAsset(key, file, spec, cfg) {
       outer.rotation.y = Math.PI + ((cfg.rotY || 0) * Math.PI) / 180;
       if (cfg.offset) outer.position.set(cfg.offset[0] || 0, cfg.offset[1] || 0, cfg.offset[2] || 0);
       outer.updateMatrixWorld(true); // baling-baling/roda dipisahkan SEKALI saat model dimuat
-      if (cfg.extract) extractMeshParts(outer, cfg.extract).forEach((list, r) => { for (const sub of list) sub.userData.bucket = r; });
+      if (cfg.extract) { const frame = new THREE.Group(); frame.add(outer); frame.updateMatrixWorld(true); extractMeshParts(frame, cfg.extract).forEach((list, r) => { for (const sub of list) { sub.userData.bucket = r; outer.attach(sub); } }); frame.remove(outer); } // koordinat uji = arah pesawat di game (sesudah diputar), sama seperti konfigurasi asli
       outer.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = true;
           o.receiveShadow = true;
-          o.frustumCulled = false;
+          o.frustumCulled = true; // tidak digambar bila di luar pandangan kamera
           for (const mat of [].concat(o.material || [])) {
             mat.side = THREE.DoubleSide;
             mat.needsUpdate = true;
@@ -173,7 +173,7 @@ export function extractMeshParts(root, regions) {
         subMesh.matrixAutoUpdate = false;
         subMesh.matrix.copy(toRoot);
         subMesh.castShadow = subMesh.receiveShadow = true;
-        subMesh.frustumCulled = false;
+        subMesh.frustumCulled = true;
         root.add(subMesh);
         buckets[r].push(subMesh);
       }
@@ -411,7 +411,7 @@ export function createAircraftRig(spec, protoFactory, cfg = {}) {
   };
 
   root.userData.animate = (dt, { throttle = 0, gearDown = false } = {}) => {
-    const rpm = dt * (22 + throttle * 45);
+    const rpm = Math.min(0.42, dt * (9 + throttle * 16)); // dibatasi supaya tidak tampak diam (efek stroboskop) di 60 FPS
     for (const sp of state.propSpinners) {
       sp.rotation.z += rpm;
       if (sp.userData.disc) sp.userData.disc.material.opacity = 0.08 + throttle * 0.16;
