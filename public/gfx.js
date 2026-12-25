@@ -76,14 +76,19 @@ export function createGfx(renderer, scene, camera) {
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(600000, 600000), new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), fog: true,
     vertexShader: `varying vec3 vW; varying vec3 vV;
+      #include <common>
       #include <fog_pars_vertex>
+      #include <logdepthbuf_pars_vertex>
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * mvPosition;
+      #include <logdepthbuf_vertex>
       #include <fog_vertex>
       }`,
     fragmentShader: `uniform float seaT; uniform vec3 seaCol, seaSky, seaSun; uniform float seaSunI; varying vec3 vW; varying vec3 vV;
       #include <fog_pars_fragment>
+      #include <logdepthbuf_pars_fragment>
       vec3 wave(vec2 p, vec2 d, float len, float amp, float spd) { float k = 6.2832 / len, f = k * (dot(d, p) - spd * seaT); return vec3(d * (amp * k * cos(f)), amp * sin(f)); }
       void main() {
+        #include <logdepthbuf_fragment>
         float dist = length(vV); float fade = clamp(1.0 - dist / 9000.0, 0.08, 1.0); // jauh: gelombang diratakan agar tidak berkedip
         vec2 p = vW.xz; vec3 g = vec3(0.0);
         g += wave(p, normalize(vec2(1.0, 0.3)), 90.0, 0.9, 6.0); g += wave(p, normalize(vec2(-0.4, 1.0)), 47.0, 0.45, 4.6);

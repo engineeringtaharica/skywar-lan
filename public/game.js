@@ -843,7 +843,9 @@ function makePuffs(max, color, size, life, rise, grow, opacity, additive = false
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uMap: { value: puffTex }, uCol: { value: new THREE.Color(color) }, uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uOp: { value: opacity } }]),
     transparent: true, depthWrite: false, fog: true, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     vertexShader: `attribute vec3 aOff; attribute float aBirth; attribute float aSeed; uniform float uT; varying vec2 vUv; varying float vA; varying vec2 vRot;
+      #include <common>
       #include <fog_pars_vertex>
+      #include <logdepthbuf_pars_vertex>
       void main() {
         float age = uT - aBirth; vA = clamp(1.0 - age / ${life.toFixed(2)}, 0.0, 1.0) * smoothstep(0.0, 0.12, age);
         float s = ${(size * 0.7).toFixed(2)} * (1.0 + age * ${grow.toFixed(2)}) * (0.8 + aSeed * 0.4);
@@ -851,11 +853,14 @@ function makePuffs(max, color, size, life, rise, grow, opacity, additive = false
         vec4 mvPosition = modelViewMatrix * vec4(aOff + vec3(0.0, age * ${rise.toFixed(2)}, 0.0), 1.0);
         mvPosition.xy += mat2(vRot.x, vRot.y, -vRot.y, vRot.x) * position.xy * s;
         vUv = uv; gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
+        #include <logdepthbuf_vertex>
+      #include <fog_vertex>
       }`,
     fragmentShader: `uniform sampler2D uMap; uniform vec3 uCol; uniform vec3 uSun; uniform float uOp; varying vec2 vUv; varying float vA; varying vec2 vRot;
       #include <fog_pars_fragment>
+      #include <logdepthbuf_pars_fragment>
       void main() {
+        #include <logdepthbuf_fragment>
         float a = texture2D(uMap, vUv).a * vA * uOp; if (a < 0.01) discard;
         vec3 col = uCol;
         ${FX_HQ && !additive ? `vec2 p = vUv * 2.0 - 1.0; vec3 n = normalize(vec3(p, sqrt(max(0.0, 1.0 - dot(p, p))) + 0.2)); // bola palsu: sisi menghadap matahari terang, bawah gelap
