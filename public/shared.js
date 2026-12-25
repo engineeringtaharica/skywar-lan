@@ -334,7 +334,7 @@
     return [(lon - map.lon) * M_PER_DEG * Math.cos(map.lat * Math.PI / 180), -(lat - map.lat) * M_PER_DEG];
   }
   const pointOf = (map, o) => { // titik di luar arena ditarik ke dalam (maks. 85% radius arena)
-    const p = pointRaw(map, o), d = Math.hypot(p[0], p[1]), lim = 6000 * 0.85;
+    const p = pointRaw(map, o), d = Math.hypot(p[0], p[1]), lim = 5000 * 0.85;
     return d > lim ? [p[0] * lim / d, p[1] * lim / d] : p;
   };
   const pointRaw = (map, o) => {
@@ -381,7 +381,7 @@
   ALL.forEach((p) => Object.assign(p.vis, LOOK[p.id]));
   const structHp = (l) => l.hp || STRUCT_HP[l.t] || 600;
 
-  const DATA = { groundUnits, EMOTES, LOADOUTS, loadAmmo, loadFactor,  PLANES, NPCS, ALL, MAPS, planeIndex, toLocal, pointOf, structHp, ARENA: 6000 /* arena 12×12 km */, REARM: { radius: 700, lowAlt: 250, cooldown: 15 }, RELIEF: 1.6, MAX_BOTS: 5,
+  const DATA = { groundUnits, EMOTES, LOADOUTS, loadAmmo, loadFactor,  PLANES, NPCS, ALL, MAPS, planeIndex, toLocal, pointOf, structHp, ARENA: 5000 /* arena 10×10 km */, REARM: { radius: 700, lowAlt: 250, cooldown: 15 }, RELIEF: 1.6, MAX_BOTS: 5,
     MODES: { pvp: 'Dogfight antar pemain', bots: 'Dogfight dengan bot', mission: 'Misi realistik', ctf: 'Rebut bendera', dm: 'Deathmatch (semua lawan semua)', race: 'Balapan (lewati cincin)', boss: 'Dinosaurus menyerang kota (kerja sama)' },
     BOSS: { time: 480, bld: 1, lm: 8 }, // kota 100%: tiap gedung yang diinjak −1, tiap landmark −8
     RACE: { rings: 10, radius: 170, time: 600 },

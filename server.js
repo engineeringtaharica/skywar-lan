@@ -23,7 +23,7 @@ const OVERPASS = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interp
 const MAX_BUILDINGS = 4000;
 
 const MIME = { '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
-const ROOTS = { '/n8ao/': path.join(__dirname, 'node_modules', 'n8ao', 'dist'), '/pp/': path.join(__dirname, 'node_modules', 'postprocessing', 'build'), '/bvh/': path.join(__dirname, 'node_modules', 'three-mesh-bvh', 'build'), '/vendor/': path.join(__dirname, 'node_modules', 'three', 'build'), '/addons/': path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm') };
+const ROOTS = { '/tk/': path.join(__dirname, 'node_modules', '@takram'), '/n8ao/': path.join(__dirname, 'node_modules', 'n8ao', 'dist'), '/pp/': path.join(__dirname, 'node_modules', 'postprocessing', 'build'), '/bvh/': path.join(__dirname, 'node_modules', 'three-mesh-bvh', 'build'), '/vendor/': path.join(__dirname, 'node_modules', 'three', 'build'), '/addons/': path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm') };
 const PUBLIC = path.join(__dirname, 'public');
 
 // ---------- cache + unduhan

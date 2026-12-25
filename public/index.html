@@ -129,6 +129,17 @@
   #mkRoom:hover { color: #f6c453 !important; }
   #lobby input { background: #0b1520cc; border: 1px solid #c9a22766; color: #fff; }
   #roomList { max-width: 420px; } #roomList button { margin: 0 6px 6px 0; }
+  .arc .it:not(.big) .mi { background: none; border: 0; color: #c9d6e6; font: 800 clamp(18px, 2vw, 26px)/1 system-ui, sans-serif; letter-spacing: 3px; padding: 0; cursor: pointer; text-shadow: 0 2px 10px #000; transition: color .15s, transform .15s; }
+  .arc .it:not(.big):hover .mi { color: #fff; transform: translateX(6px); } .arc .it:not(.big):hover > i { background: #e9c46a; color: #1a1000; }
+  .arc .it { cursor: pointer; } .arc .it small { opacity: .8; }
+  .arc .it:nth-child(1) { margin-left: 30px; } .arc .it:nth-child(2) { margin-left: 4px; } .arc .it:nth-child(3) { margin-left: -14px; } .arc .it:nth-child(4) { margin-left: 4px; } .arc .it:nth-child(5) { margin-left: 30px; }
+  .arc { gap: 26px; margin-top: 7vh; border: 0; position: relative; }
+  .arc::before { content: ''; position: absolute; left: -60px; top: -20px; bottom: -20px; width: 120px; border-left: 2px solid #c9a22755; border-radius: 50%; pointer-events: none; }
+  #joinPanel { margin-top: 8vh; max-width: 520px; background: linear-gradient(#0b1622e6, #0b1622b3); border: 1px solid #ffffff14; border-radius: 12px; padding: 20px 24px; backdrop-filter: blur(10px); }
+  #joinPanel label { display: block; font-weight: 800; letter-spacing: 3px; color: #c9d6e6; margin-bottom: 8px; }
+  #joinPanel .back { background: none; border: 0; color: #e9c46a; font-weight: 800; letter-spacing: 2px; padding: 0 0 14px; cursor: pointer; }
+  #pause { z-index: 9 !important; }
+  #lobby { display: block !important; text-align: left; } #lobby .logo, #lobby .arc, #joinPanel { margin-left: 3vw !important; margin-right: auto !important; width: fit-content; }
   #lobbyMsg { position: fixed; left: 4vw; bottom: 4vh; color: var(--acc); }
   #menu { padding: 0 !important; overflow: hidden !important; }
   #menu .wrap { max-width: none; height: 100%; display: block; }
@@ -224,11 +235,18 @@
 
 <div id="lobby">
   <div class="logo"><b>SKY WAR</b><span>LAN</span></div>
-  <nav class="arc">
-    <div class="it big"><i>+</i><div><button id="mkRoom">BUAT SESI</button><small>PETA · MODE · CUACA</small></div></div>
-    <div class="it"><i>#</i><div><label>GABUNG NOMOR SESI</label><div class="row"><input id="roomCode" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off"><button id="joinRoom">GABUNG</button></div></div></div>
-    <div class="it"><i>≡</i><div><label>SESI BERJALAN</label><div id="roomList"><span class="sub">Belum ada sesi.</span></div></div></div>
+  <nav class="arc" id="mainNav">
+    <div class="it" data-go="quick"><i>▶</i><div><button class="mi">MAIN CEPAT</button><small>LANGSUNG TERBANG</small></div></div>
+    <div class="it" data-go="join"><i>≡</i><div><button class="mi">GABUNG SESI</button><small>NOMOR · DAFTAR SESI</small></div></div>
+    <div class="it big"><i>+</i><div><button id="mkRoom" class="mi">BUAT SESI</button><small>PETA · MODE · CUACA</small></div></div>
+    <div class="it" data-go="set"><i>⚙</i><div><button class="mi">PENGATURAN</button><small>GRAFIS · KONTROL · SUARA</small></div></div>
+    <div class="it" data-go="help"><i>?</i><div><button class="mi">PANDUAN</button><small>TOMBOL · CARA BERMAIN</small></div></div>
   </nav>
+  <div id="joinPanel" class="hidden">
+    <button id="joinBack" class="back">← KEMBALI</button>
+    <label>GABUNG DENGAN NOMOR SESI</label><div class="row"><input id="roomCode" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off"><button id="joinRoom">GABUNG</button></div>
+    <label style="margin-top:22px">SESI YANG SEDANG BERJALAN</label><div id="roomList"><span class="sub">Belum ada sesi.</span></div>
+  </div>
   <div id="lobbyMsg"></div>
 </div>
 
@@ -309,7 +327,7 @@
   </div>
 </div>
 
-<script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/addons/", "postprocessing": "/pp/index.js", "three-mesh-bvh": "/bvh/index.module.js", "n8ao": "/n8ao/N8AO.js", "three/examples/jsm/": "/addons/" } }</script>
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/addons/", "postprocessing": "/pp/index.js", "three-mesh-bvh": "/bvh/index.module.js", "n8ao": "/n8ao/N8AO.js", "three/examples/jsm/": "/addons/", "@takram/three-atmosphere": "/tk/three-atmosphere/build/index.js", "@takram/three-atmosphere/shaders/bruneton": "/tk/three-atmosphere/build/shaders/bruneton.js", "@takram/three-geospatial": "/tk/three-geospatial/build/index.js", "@takram/three-geospatial/shaders": "/tk/three-geospatial/build/shaders.js", "@takram/three-clouds": "/tk/three-clouds/build/index.js" } }</script>
 <script src="/shared.js"></script>
 <script type="module" src="/game.js"></script>
 </body>

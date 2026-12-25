@@ -276,7 +276,7 @@ export function createWorld(scene) {
   };
   w.restoreAll = () => {
     w.fires = []; falling.length = 0;
-    for (const bld of blds) if (bld) { bld.geo.attributes.position.array.set(bld.pos0); bld.geo.attributes.color.array.set(bld.col0); bld.geo.attributes.position.needsUpdate = bld.geo.attributes.color.needsUpdate = true; }
+    for (const bld of Object.values(blds)) if (bld) { bld.geo.attributes.position.array.set(bld.pos0); bld.geo.attributes.color.array.set(bld.col0); bld.geo.attributes.position.needsUpdate = bld.geo.attributes.color.needsUpdate = true; }
     for (const s of structs.values()) {
       if (s.group) { s.group.scale.y = 1; for (const [m, mat] of s.mats || []) m.material = mat; }
       s.dead = false;
@@ -313,7 +313,7 @@ export function createWorld(scene) {
     });
   }
   function addBuildings(list) {
-    const B = [0, 1, 2].map(() => ({ pos: [], col: [], uv: [] }));
+    const B = {}; // gedung dikelompokkan per jenis dan per petak 1,5 km: petak di luar pandangan kamera tidak digambar
     const ROOF = [[0.66, 0.36, 0.27], [0.58, 0.31, 0.24], [0.62, 0.6, 0.57], [0.5, 0.5, 0.5], [0.72, 0.42, 0.3]]; // genteng tanah liat dan beton
     list.forEach((b, idx) => {
       const meta = typeof b[1] === 'string' ? b[1].split('|') : [], off = meta.length ? 2 : 1; // data baru: [tinggi, "jenis|atap|dinding|atap", titik...]
@@ -323,7 +323,7 @@ export function createWorld(scene) {
       let pts = [], cx = 0, cz = 0;
       for (let i = 0; i < n; i++) { pts.push(new THREE.Vector2(b[off + i * 2], b[off + 1 + i * 2])); cx += pts[i].x / n; cz += pts[i].y / n; }
       if (THREE.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
-      const area = Math.abs(THREE.ShapeUtils.area(pts)), hgt = b[0], cls = hgt > 60 ? 2 : hgt > 14 ? 1 : 0, o = B[cls];
+      const area = Math.abs(THREE.ShapeUtils.area(pts)), hgt = b[0], cls = hgt > 60 ? 2 : hgt > 14 ? 1 : 0, bk = cls * 10000 + (Math.floor(cz / 1500) + 50) * 100 + Math.floor(cx / 1500) + 50, o = B[bk] || (B[bk] = { pos: [], col: [], uv: [] });
       const push = (x, y, z, c, s, u, v) => { o.pos.push(x, y, z); o.col.push(c[0] * s, c[1] * s, c[2] * s); o.uv.push(u, v); };
       const base = w.height(cx, cz) - 2, top = base + 2 + hgt, v0 = o.pos.length / 3;
       const rnd = (Math.abs(cx * 7.3 + cz * 3.1) % 100) / 100, shade = 0.7 + rnd * 0.3;
@@ -356,23 +356,28 @@ export function createWorld(scene) {
         push(p.x, base, p.y, wall, ao, 0, 0); push(p.x, top, p.y, wall, shade, 0, vt); push(q.x, top, q.y, wall, shade, len, vt);
       }
       let r = 0; for (const p of pts) r = Math.max(r, Math.hypot(p.x - cx, p.y - cz));
-      addStruct({ k: 'B' + idx, b: cls, base, top, v0, v1: o.pos.length / 3, hm: Math.round(Math.max(30, Math.min(800, area * hgt / 150))) }, [{ x: cx, z: cz, r: Math.min(r, Math.sqrt(area / Math.PI) * 1.25) }]);
+      addStruct({ k: 'B' + idx, b: bk, base, top, v0, v1: o.pos.length / 3, hm: Math.round(Math.max(30, Math.min(800, area * hgt / 150))) }, [{ x: cx, z: cz, r: Math.min(r, Math.sqrt(area / Math.PI) * 1.25) }]);
     });
-    blds = B.map((o, cls) => {
+    const mats = [];
+    blds = {};
+    for (const [key, o] of Object.entries(B)) blds[key] = ((o, cls) => {
       if (!o.pos.length) return null;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
       geo.computeVertexNormals();
-      const opt = { vertexColors: true, map: facadeTexture(cls), emissiveMap: city.windowGlow(), emissive: 0xffc98a, emissiveIntensity: 0, side: THREE.DoubleSide };
-      const m = new THREE.Mesh(geo, cls === 2 && !window.SKYWAR_LITE ? new THREE.MeshStandardMaterial({ ...opt, metalness: 0.75, roughness: 0.18 }) : new THREE.MeshLambertMaterial(opt));
-      (window.SKYWAR_GLOW = window.SKYWAR_GLOW || []).push(m.material);
-      if (window.SKYWAR_NIGHT) m.material.emissiveIntensity = window.SKYWAR_NIGHT;
+      if (!mats[cls]) {
+        const opt = { vertexColors: true, map: facadeTexture(cls), emissiveMap: city.windowGlow(), emissive: 0xffc98a, emissiveIntensity: 0, side: THREE.DoubleSide };
+        mats[cls] = cls === 2 && !window.SKYWAR_LITE ? new THREE.MeshStandardMaterial({ ...opt, metalness: 0.75, roughness: 0.18 }) : new THREE.MeshLambertMaterial(opt);
+        (window.SKYWAR_GLOW = window.SKYWAR_GLOW || []).push(mats[cls]);
+        if (window.SKYWAR_NIGHT) mats[cls].emissiveIntensity = window.SKYWAR_NIGHT;
+      }
+      const m = new THREE.Mesh(geo, mats[cls]); geo.computeBoundingSphere();
       m.castShadow = !!window.SKYWAR_HEAVY; m.receiveShadow = true;
       group.add(m);
       return { geo, pos0: Float32Array.from(o.pos), col0: Float32Array.from(o.col) };
-    });
+    })(o, Math.floor(key / 10000));
   }
 
   // Kota fiksi: gedung dibangkitkan program (lihat city.js)

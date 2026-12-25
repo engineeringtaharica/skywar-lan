@@ -143,7 +143,21 @@ function connect() {
   ws.onmessage = (ev) => { if (typeof ev.data !== 'string') return voicePlay(ev.data); const m = JSON.parse(ev.data); const h = onMsg[m.t]; if (h) h(m); };
   ws.onclose = () => { $('msg').textContent = $('lobbyMsg').textContent = 'Koneksi ke server terputus. Mencoba lagi…'; me.role = 'menu'; setPaused(false); openMenu(); setTimeout(() => location.reload(), 3000); };
 }
+let roomsNow = [];
+{ // menu utama: Main cepat / Gabung / Buat / Pengaturan / Panduan
+  const nav = $('mainNav'), jp = $('joinPanel');
+  nav.addEventListener('click', (e) => {
+    const it = e.target.closest('.it'); if (!it || !it.dataset.go) return;
+    const go = it.dataset.go;
+    if (go === 'quick') { const r = roomsNow.find((x) => x.n < 10); if (r) send({ t: 'join', room: r.code }); else $('mkRoom').click(); }
+    else if (go === 'join') { nav.classList.add('hidden'); jp.classList.remove('hidden'); send({ t: 'rooms' }); setTimeout(() => $('roomCode').focus(), 50); }
+    else if (go === 'set') setPaused(true, 'pSet');
+    else if (go === 'help') setPaused(true, 'pHelp');
+  });
+  $('joinBack').onclick = () => { jp.classList.add('hidden'); nav.classList.remove('hidden'); };
+}
 function showRooms(list) {
+  roomsNow = list;
   const box = $('roomList'); box.textContent = '';
   for (const r of list) { const b = document.createElement('button'); b.textContent = `Sesi ${r.code} — ${r.n} pemain · ${r.map} · ${MODES[r.mode]}`; b.onclick = () => send({ t: 'join', room: r.code }); box.appendChild(b); }
   if (!list.length) { const sp = document.createElement('span'); sp.className = 'sub'; sp.textContent = 'Belum ada sesi. Buat yang baru.'; box.appendChild(sp); }

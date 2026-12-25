@@ -86,10 +86,10 @@ export function createGfx(renderer, scene, camera) {
     fragmentShader: `uniform float seaT; uniform vec3 seaCol, seaSky, seaSun; uniform float seaSunI; varying vec3 vW; varying vec3 vV;
       #include <fog_pars_fragment>
       #include <logdepthbuf_pars_fragment>
-      vec3 wave(vec2 p, vec2 d, float len, float amp, float spd) { float k = 6.2832 / len, f = k * (dot(d, p) - spd * seaT); return vec3(d * (amp * k * cos(f)), amp * sin(f)); }
+      float gDist; vec3 wave(vec2 p, vec2 d, float len, float amp, float spd) { amp *= clamp(1.0 - gDist / (len * 35.0), 0.0, 1.0); float k = 6.2832 / len, f = k * (dot(d, p) - spd * seaT); return vec3(d * (amp * k * cos(f)), amp * sin(f)); } // gelombang kecil memudar di kejauhan: tidak berbintik
       void main() {
         #include <logdepthbuf_fragment>
-        float dist = length(vV); float fade = clamp(1.0 - dist / 9000.0, 0.08, 1.0); // jauh: gelombang diratakan agar tidak berkedip
+        float dist = length(vV); gDist = dist; float fade = clamp(1.0 - dist / 9000.0, 0.08, 1.0); // jauh: gelombang diratakan agar tidak berkedip
         vec2 p = vW.xz; vec3 g = vec3(0.0);
         g += wave(p, normalize(vec2(1.0, 0.3)), 90.0, 0.9, 6.0); g += wave(p, normalize(vec2(-0.4, 1.0)), 47.0, 0.45, 4.6);
         g += wave(p, normalize(vec2(0.8, -0.7)), 23.0, 0.2, 3.3); g += wave(p, normalize(vec2(-1.0, -0.2)), 11.0, 0.08, 2.4); g += wave(p, normalize(vec2(0.2, 1.0)), 5.3, 0.035, 1.6);
@@ -101,7 +101,7 @@ export function createGfx(renderer, scene, camera) {
         col = mix(col, seaSky, fres);
         float spec = pow(max(dot(reflect(-l, n), v), 0.0), 220.0) * 6.0 + pow(max(dot(reflect(-l, n), v), 0.0), 20.0) * 0.25;
         col += vec3(1.0, 0.92, 0.75) * spec * seaSunI;
-        col += vec3(0.85) * smoothstep(0.95, 1.4, g.z) * fade * 0.5; // buih di puncak gelombang
+        col += vec3(0.8) * smoothstep(1.05, 1.45, g.z) * clamp(1.0 - dist / 700.0, 0.0, 1.0) * 0.35; // buih hanya dekat kamera
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -139,10 +139,11 @@ export function createGfx(renderer, scene, camera) {
   const toneFx = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
   const cineFx = [new HueSaturationEffect({ saturation: 0.12 }), new BrightnessContrastEffect({ contrast: 0.08 }), new VignetteEffect({ offset: 0.32, darkness: 0.55 })];
   const aberr = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.3 }); // getaran lensa saat ledakan/terkena
-  let pass = null, pass2 = null, passKey = '';
+  let pass = null, pass2 = null, passKey = '', ultra = null, ultraOn = false, ultraLoading = false;
   const buildPass = (bloomOn, cineOn) => { // susun ulang hanya bila pilihan efek berubah
-    const key = `${bloomOn}${cineOn}`; if (key === passKey) return; passKey = key;
-    for (const p of [pass, ...(pass2 || [])]) if (p) composer.removePass(p);
+    const key = `${bloomOn}${cineOn}${ultraOn && !!ultra}`; if (key === passKey) return; passKey = key;
+    for (const p of [pass, ...(pass2 || []), ultra && ultra.pass]) if (p && composer.passes.includes(p)) composer.removePass(p);
+    if (ultraOn && ultra) composer.addPass(ultra.pass); // awan volumetrik + atmosfer (Ultra)
     pass = new EffectPass(camera, ...(bloomOn ? [bloomFx] : []), toneFx, ...(cineOn ? cineFx : []));
     composer.addPass(pass);
     pass2 = [...(cineOn ? [new EffectPass(camera, aberr)] : []), new EffectPass(camera, new SMAAEffect())]; for (const p of pass2) composer.addPass(p); // efek konvolusi (SMAA, getaran lensa) tidak boleh digabung: pass sendiri
@@ -163,6 +164,8 @@ export function createGfx(renderer, scene, camera) {
     window.SKYWAR_NIGHT = wx.night || (wx === WEATHER.senja ? 0.5 : 0); for (const m of window.SKYWAR_GLOW || []) m.emissiveIntensity = window.SKYWAR_NIGHT; // jendela menyala
     sky.visible = !wx.night; scene.background = wx.night ? new THREE.Color(0x0b1220) : null; // langit malam gelap
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
+    ultraOn = !g.lite && set.quality === 'ultra'; clouds.visible = clouds.visible && !(ultraOn && ultra);
+    if (ultraOn && !ultra && !ultraLoading) { ultraLoading = true; import('./ultra.js').then((m) => { try { ultra = m.createUltra(renderer, camera); passKey = ''; clouds.visible = false; ultra.water = m.createWater(scene, waterNormal(), !!scene.fog); } catch (e) { console.warn('[ultra] gagal dimuat:', e); } }).catch((e) => console.warn('[ultra]', e)); }
     g.trees = q.trees || 0; ao.enabled = !g.lite && (set.quality === 'tinggi' || set.quality === 'ultra'); bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
     sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, 2.2);
@@ -205,6 +208,6 @@ export function createGfx(renderer, scene, camera) {
       p.needsUpdate = true;
     }
   };
-  g.render = (dt = 0.016) => { if (g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
+  g.render = (dt = 0.016) => { if (ultra) { const on = ultraOn; if (on) { ultra.update(sunDir); clouds.visible = false; ultra.water.update(dt, sunDir, camera); } ultra.water.mesh.visible = on; sea.visible = !on; } if (g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled || (ultraOn && ultra))) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
   return g;
 }

@@ -10,6 +10,8 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@takram/three-atmosphere": "^0.19.1",
+    "@takram/three-clouds": "^0.7.6",
     "n8ao": "^2.1.2",
     "postprocessing": "^6.39.6",
     "three": "^0.170.0",
