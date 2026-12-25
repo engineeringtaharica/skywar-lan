@@ -57,7 +57,7 @@ function createGame({ broadcast, sendTo, now = Date.now, rand = Math.random }) {
   const ents = new Map();
   let bullets = [], missiles = [], decoys = []; // decoys = flare/chaff yang masih menyala
   let nextBot = 100000, nextMsl = 1;
-  const cfg = { map: 0, mode: 'pvp', bots: [0, 0], era: 'all', time: 0, lvl: 'med' };
+  const cfg = { map: 0, mode: 'pvp', bots: [0, 0], era: 'all', time: 0, lvl: 'med', wx: 'cerah', sun: 125 };
   let waiting = false, ending = null, tm = null; // waiting: jam berhenti sampai ada yang terbang lagi; tm: jam mode dogfight
   const limitMs = (defSec) => (cfg.time ? cfg.time * 60 : defSec) * 1000;
   const finish = (win, text, solo) => { if (!ending) ending = { win, text, solo: solo ? 1 : 0 }; }; // dijalankan di akhir tick
@@ -518,6 +518,7 @@ function createGame({ broadcast, sendTo, now = Date.now, rand = Math.random }) {
       cfg.map = map; cfg.mode = m.mode; cfg.era = Object.prototype.hasOwnProperty.call(ERAS, m.era) ? m.era : 'all';
       cfg.time = TIMES.includes(m.time | 0) ? m.time | 0 : 0;
       cfg.lvl = BOT_LV[m.lvl] ? m.lvl : 'med';
+      cfg.wx = /^[a-z]{3,10}$/.test(m.wx) ? m.wx : 'cerah'; cfg.sun = ((m.sun | 0) % 360 + 360) % 360; // cuaca & arah matahari ditentukan pembuat sesi
       cfg.bots = m.mode === 'pvp' ? [0, 0] : [0, 1].map((i) => clamp(b[i] | 0, 0, MAX_BOTS));
       resetMatch();
       broadcast({ t: 'cfg', cfg });

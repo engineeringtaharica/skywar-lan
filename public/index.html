@@ -139,7 +139,13 @@
   #joinPanel label { display: block; font-weight: 800; letter-spacing: 3px; color: #c9d6e6; margin-bottom: 8px; }
   #joinPanel .back { background: none; border: 0; color: #e9c46a; font-weight: 800; letter-spacing: 2px; padding: 0 0 14px; cursor: pointer; }
   #pause { z-index: 9 !important; }
-  #lobby { display: block !important; text-align: left; } #lobby .logo, #lobby .arc, #joinPanel { margin-left: 3vw !important; margin-right: auto !important; width: fit-content; }
+  * { scrollbar-width: thin; scrollbar-color: #c9a22777 transparent; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: #c9a22766; border-radius: 3px; } ::-webkit-scrollbar-thumb:hover { background: #e9c46a; } ::-webkit-scrollbar-button { display: none; }
+  #planes { scrollbar-width: none; } #planes::-webkit-scrollbar { display: none; }
+  .xbtn { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #ffffff2a; background: #0b1622cc; color: #e9c46a; font-size: 18px; line-height: 1; cursor: pointer; z-index: 2; }
+  .xbtn:hover { background: #e9c46a; color: #1a1000; }
+  #pause .card, #joinPanel { position: relative; }
+  #lobby:not(.hidden) { display: block !important; text-align: left; } #lobby.hidden { display: none !important; } #lobby .logo, #lobby .arc, #joinPanel { margin-left: 3vw !important; margin-right: auto !important; width: fit-content; }
   #lobbyMsg { position: fixed; left: 4vw; bottom: 4vh; color: var(--acc); }
   #menu { padding: 0 !important; overflow: hidden !important; }
   #menu .wrap { max-width: none; height: 100%; display: block; }
@@ -206,7 +212,7 @@
   </div>
 </div>
 <div id="pause" class="hidden">
-  <div class="card">
+  <div class="card"><button class="xbtn" id="pauseX" title="Tutup">✕</button>
     <h1>JEDA</h1>
     <p class="sub" id="pauseNote">Pertandingan tetap berjalan untuk pemain lain. Selama jeda, pesawat Anda terbang lurus mendatar otomatis.</p>
     <div class="tabs">
@@ -222,7 +228,7 @@
       <div class="opt"><label for="sSens">Kepekaan tetikus</label><select id="sSens"><option value="0.6">Rendah</option><option value="1">Sedang</option><option value="1.6">Tinggi</option></select></div>
       <div class="opt"><label for="sLevel">Kamera cakrawala rata<small>Kamera orang ketiga tidak ikut berguling; mengurangi pusing</small></label><input type="checkbox" id="sLevel"></div>
       <div class="opt"><label for="sQuality">Kualitas<small>Ketajaman gambar, citra satelit tajam di dekat pesawat, bayangan, awan</small></label><select id="sQuality"></select></div>
-      <div class="opt"><label for="sWeather">Cuaca<small>Mengubah langit, cahaya, dan jarak pandang di layar Anda</small></label><select id="sWeather"></select></div>
+      <div class="opt" style="display:none"><label for="sWeather">Cuaca<small>Mengubah langit, cahaya, dan jarak pandang di layar Anda</small></label><select id="sWeather"></select></div>
       <div class="opt"><label for="sShadows">Bayangan<small>Pesawat, bangunan, dan lereng</small></label><input type="checkbox" id="sShadows"></div>
       <div class="opt"><label for="sBloom">Bloom<small>Pendar cahaya matahari, afterburner, ledakan</small></label><input type="checkbox" id="sBloom"></div>
       <div class="opt"><label for="sCine">Warna sinematik<small>Kontras, saturasi, dan tepi layar sedikit gelap</small></label><input type="checkbox" id="sCine"></div>
@@ -243,7 +249,7 @@
     <div class="it" data-go="help"><i>?</i><div><button class="mi">PANDUAN</button><small>TOMBOL · CARA BERMAIN</small></div></div>
   </nav>
   <div id="joinPanel" class="hidden">
-    <button id="joinBack" class="back">← KEMBALI</button>
+    <button class="xbtn" id="joinX" title="Tutup">✕</button><button id="joinBack" class="back">← KEMBALI</button>
     <label>GABUNG DENGAN NOMOR SESI</label><div class="row"><input id="roomCode" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off"><button id="joinRoom">GABUNG</button></div>
     <label style="margin-top:22px">SESI YANG SEDANG BERJALAN</label><div id="roomList"><span class="sub">Belum ada sesi.</span></div>
   </div>
@@ -290,6 +296,8 @@
         <label for="modeSel">Mode</label><select id="modeSel"></select>
         <label for="eraSel">Era pesawat yang boleh dipakai</label><select id="eraSel"></select>
         <label for="timeSel">Lama permainan</label><select id="timeSel"></select>
+        <label for="wxSel">Cuaca &amp; waktu</label><select id="wxSel"></select>
+        <label for="sunSel">Arah matahari</label><select id="sunSel"></select>
         <div id="lvlBox"><label for="lvlSel">Tingkat bot</label><select id="lvlSel"></select></div>
         <div class="row">
           <div style="flex:1"><label for="botA">Bot Biru (0–5)</label><input id="botA" type="number" min="0" max="5" value="3"></div>

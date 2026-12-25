@@ -168,7 +168,7 @@ export function createGfx(renderer, scene, camera) {
     if (ultraOn && !ultra && !ultraLoading) { ultraLoading = true; import('./ultra.js').then((m) => { try { ultra = m.createUltra(renderer, camera); passKey = ''; clouds.visible = false; ultra.water = m.createWater(scene, waterNormal(), !!scene.fog); } catch (e) { console.warn('[ultra] gagal dimuat:', e); } }).catch((e) => console.warn('[ultra]', e)); }
     g.trees = q.trees || 0; ao.enabled = !g.lite && (set.quality === 'tinggi' || set.quality === 'ultra'); bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
-    sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, 2.2);
+    sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, window.SKYWAR_SUNAZ != null ? (180 - window.SKYWAR_SUNAZ) * Math.PI / 180 : 2.2); // arah matahari dari pengaturan sesi
     for (const s of [sky, envSky]) { const u = s.material.uniforms; u.turbidity.value = wx.turb; u.rayleigh.value = wx.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir); }
     renderer.toneMappingExposure = wx.exp;
     sun.intensity = wx.sun; sun.color.set(wx.elev < 10 ? 0xffb070 : 0xfff4e0); hemi.intensity = wx.amb;

@@ -154,7 +154,15 @@ let roomsNow = [];
     else if (go === 'set') setPaused(true, 'pSet');
     else if (go === 'help') setPaused(true, 'pHelp');
   });
-  $('joinBack').onclick = () => { jp.classList.add('hidden'); nav.classList.remove('hidden'); };
+  $('joinBack').onclick = $('joinX').onclick = () => { jp.classList.add('hidden'); nav.classList.remove('hidden'); };
+  $('pauseX').onclick = () => setPaused(false);
+  // geser dengan menyeret (mouse): daftar pesawat & panel bisa digeser tanpa scrollbar; layar sentuh memakai geser bawaan
+  for (const id of ['planes', 'roomList']) { const el = $(id); let down = false, sx = 0, sy = 0, moved = 0;
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; down = true; moved = 0; sx = e.clientX; sy = e.clientY; });
+    addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = e.clientX; sy = e.clientY; moved += Math.abs(dx) + Math.abs(dy); el.scrollLeft -= dx; el.scrollTop -= dy; });
+    addEventListener('pointerup', () => { down = false; });
+    el.addEventListener('click', (e) => { if (moved > 8) { e.stopPropagation(); e.preventDefault(); moved = 0; } }, true); }
+  addEventListener('wheel', (e) => { const el = $('planes'); if (el.matches(':hover') && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY; }, { passive: true });
 }
 function showRooms(list) {
   roomsNow = list;
@@ -165,7 +173,8 @@ function showRooms(list) {
 setInterval(() => { if (!roomCode) send({ t: 'rooms' }); }, 3000);
 function applyCfg(c) {
   const mapChanged = c.map !== cfg.map || !world.grid;
-  cfg = { map: c.map, mode: c.mode, bots: c.bots.slice(), era: c.era || 'all', time: c.time || 0, lvl: c.lvl || 'med' }; $('timeSel').value = cfg.time; $('lvlSel').value = cfg.lvl; lvlShow();
+  cfg = { map: c.map, mode: c.mode, bots: c.bots.slice(), era: c.era || 'all', time: c.time || 0, lvl: c.lvl || 'med', wx: c.wx || 'cerah', sun: c.sun ?? 125 }; $('timeSel').value = cfg.time; $('lvlSel').value = cfg.lvl; $('wxSel').value = cfg.wx; $('sunSel').value = cfg.sun; lvlShow();
+  if (settings.weather !== cfg.wx || window.SKYWAR_SUNAZ !== cfg.sun) { settings.weather = cfg.wx; window.SKYWAR_SUNAZ = cfg.sun; applySettings(); } // cuaca sesi berlaku untuk semua pemain
   const map = MAPS[cfg.map];
   $('mapName').textContent = map.name; $('modeName').textContent = MODES[cfg.mode] + (cfg.era === 'all' ? '' : ` · hanya pesawat ${ERAS[cfg.era]}`);
   $('mission').textContent = `Pangkalan isi ulang — Biru: ${map.bases[0].n} · Merah: ${map.bases[1].n}. ` + (cfg.mode === 'mission' ? 'Di mode ini isi ulang dengan mendarat di landasan, atau terbang rendah dan pelan di atasnya. ' : 'Terbang masuk ke lingkaran pangkalan tim Anda selama 3 detik, atau mendarat. ');
@@ -332,6 +341,8 @@ function buildMenu() {
   for (const id of ['loSel', 'rsLo']) { for (const k in LOADOUTS) $(id).add(new Option(LOADOUTS[k], k)); $(id).onchange = (ev) => { selLo = ev.target.value; $('loSel').value = $('rsLo').value = selLo; }; }
   $('rsGo').onclick = () => deploy(); $('rsMenu').onclick = () => { $('respawn').classList.add('hidden'); toMenuLocal(); };
   for (const k in BOT_LV) $('lvlSel').add(new Option(BOT_LV[k].n, k));
+  for (const k in WEATHER) $('wxSel').add(new Option(WEATHER[k].name, k));
+  for (const [v, n] of [[35, 'Timur laut'], [90, 'Timur'], [125, 'Tenggara'], [180, 'Selatan'], [235, 'Barat daya'], [270, 'Barat'], [325, 'Barat laut'], [0, 'Utara']]) $('sunSel').add(new Option(n, v));
   $('modeSel').addEventListener('change', lvlShow);
   for (const t of TIMES) $('timeSel').add(new Option(t ? `${t} menit` : 'Bawaan mode', t));
   $('statsBack').onclick = () => $('stats').classList.add('hidden');
@@ -342,7 +353,7 @@ function buildMenu() {
   document.querySelectorAll('.team').forEach((b) => { b.onclick = () => { selTeam = +b.dataset.t; refreshMenu(); }; });
   try { $('name').value = localStorage.getItem('skywar-name') || ''; } catch { /* abaikan */ }
   $('deploy').onclick = deploy;
-  $('apply').onclick = () => send({ t: 'cfg', map: +$('mapSel').value, mode: $('modeSel').value, era: $('eraSel').value, time: +$('timeSel').value, lvl: $('lvlSel').value, bots: [clamp(+$('botA').value | 0, 0, MAX_BOTS), clamp(+$('botB').value | 0, 0, MAX_BOTS)] });
+  $('apply').onclick = () => send({ t: 'cfg', map: +$('mapSel').value, mode: $('modeSel').value, era: $('eraSel').value, time: +$('timeSel').value, lvl: $('lvlSel').value, wx: $('wxSel').value, sun: +$('sunSel').value, bots: [clamp(+$('botA').value | 0, 0, MAX_BOTS), clamp(+$('botB').value | 0, 0, MAX_BOTS)] });
   // jeda & pengaturan
   $('pHelp').appendChild($('keys').cloneNode(true)).removeAttribute('id');
   for (const k in QUALITY) $('sQuality').add(new Option(QUALITY[k].name, k));
@@ -391,7 +402,7 @@ function refreshMenu() {
   document.querySelectorAll('.plane').forEach((b) => { b.classList.toggle('on', +b.dataset.i === selPlane); b.classList.toggle('off', cfg.era !== 'all' && b.dataset.era !== cfg.era); });
   document.querySelectorAll('.team').forEach((b) => b.classList.toggle('on', +b.dataset.t === selTeam));
   const host = me.id && me.id === hostId;
-  for (const id of ['mapSel', 'modeSel', 'eraSel', 'timeSel', 'lvlSel', 'botA', 'botB', 'apply']) $(id).disabled = !host;
+  for (const id of ['mapSel', 'modeSel', 'eraSel', 'timeSel', 'lvlSel', 'wxSel', 'sunSel', 'botA', 'botB', 'apply']) $(id).disabled = !host;
   $('hostTag').textContent = host ? '(Anda pembuat sesi)' : '(hanya pembuat sesi)';
   const st = world.stats;
   if (st && MAPS[cfg.map].synthetic) $('mapStat').textContent = `Peta fiksi buatan program (tanpa internet) · ${st.buildings < 0 ? 'membangun kota…' : st.buildings + ' gedung dan rumah'}`;
