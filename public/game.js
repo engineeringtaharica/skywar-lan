@@ -818,37 +818,63 @@ const trGeo = new THREE.BufferGeometry(); trGeo.setAttribute('position', new THR
 const trLines = new THREE.LineSegments(trGeo, new THREE.LineBasicMaterial({ color: HOT(5, 3.6, 1.2), fog: false })); trLines.frustumCulled = false; scene.add(trLines);
 function addTracer(p, v, life, rocket, dmg) { if (tracers.length < TR_MAX) tracers.push({ p, v, life, rocket, dmg }); }
 // Partikel lembut (asap, uap ujung sayap, jejak kondensasi): bulat berpinggiran halus, membesar dan memudar sesuai umur
-function makePuffs(max, color, size, life, rise, grow, opacity) {
-  const birth = new Float32Array(max).fill(-1e9), geo = new THREE.BufferGeometry(); let i0 = 0;
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3).fill(-1e6), 3));
-  geo.setAttribute('birth', new THREE.BufferAttribute(birth, 1));
-  const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false });
-  const u = { uT: { value: 0 } };
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uT = u.uT;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute float birth; uniform float uT; varying float vA;`)
-      .replace('gl_PointSize = size;', `float age = uT - birth; vA = clamp(1.0 - age / ${life.toFixed(1)}, 0.0, 1.0); gl_PointSize = size * (1.0 + age * ${grow.toFixed(2)});`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying float vA;`)
-      .replace('#include <premultiplied_alpha_fragment>', `float rr = length(gl_PointCoord - 0.5) * 2.0; diffuseColor.a *= vA * (1.0 - smoothstep(0.35, 1.0, rr)); if (diffuseColor.a < 0.01) discard;
-gl_FragColor = vec4(outgoingLight, diffuseColor.a);
-#include <premultiplied_alpha_fragment>`);
-  };
-  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+// Partikel asap/uap/api: kartu 2D yang selalu menghadap kamera (billboard) bertekstur awan.
+// Kualitas Sedang ke atas: diterangi matahari (sisi gelap/terang) sehingga tampak bervolume seperti War Thunder.
+// Rendah/Hemat: tanpa pencahayaan dan jumlah partikel separuh. Gambar dari semua sisi tetap utuh.
+const FX_HQ = !LITE && !['rendah'].includes(settings.quality);
+const puffTex = (() => { // tekstur gumpalan awan + normal palsu di kanal alfa/warna
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), img = x.createImageData(N, N);
+  const blobs = Array.from({ length: 9 }, (_, i) => [N / 2 + (Math.random() - 0.5) * N * 0.38, N / 2 + (Math.random() - 0.5) * N * 0.38, N * (0.16 + Math.random() * 0.14) * (i ? 1 : 1.5)]);
+  for (let y = 0; y < N; y++) for (let X = 0; X < N; X++) {
+    let d = 0; for (const [bx, by, br] of blobs) { const q = 1 - Math.hypot(X - bx, y - by) / br; if (q > 0) d += q * q; }
+    const a = Math.min(1, d * 1.4) * (0.75 + Math.random() * 0.25), k = (y * N + X) * 4;
+    img.data[k] = 255; img.data[k + 1] = 255; img.data[k + 2] = 255; img.data[k + 3] = a * 255;
+  }
+  x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); return t;
+})();
+const _quad = new THREE.PlaneGeometry(1, 1);
+function makePuffs(max, color, size, life, rise, grow, opacity, additive = false) {
+  if (!FX_HQ) max = Math.ceil(max / 2);
+  const geo = new THREE.InstancedBufferGeometry(); geo.index = _quad.index; geo.attributes.position = _quad.attributes.position; geo.attributes.uv = _quad.attributes.uv;
+  const off = new Float32Array(max * 3).fill(-1e6), birth = new Float32Array(max).fill(-1e9), seed = new Float32Array(max); let i0 = 0;
+  geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 3)); geo.setAttribute('aBirth', new THREE.InstancedBufferAttribute(birth, 1)); geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1));
+  geo.instanceCount = max;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uMap: { value: puffTex }, uCol: { value: new THREE.Color(color) }, uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uOp: { value: opacity } }]),
+    transparent: true, depthWrite: false, fog: true, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `attribute vec3 aOff; attribute float aBirth; attribute float aSeed; uniform float uT; varying vec2 vUv; varying float vA; varying vec2 vRot;
+      #include <fog_pars_vertex>
+      void main() {
+        float age = uT - aBirth; vA = clamp(1.0 - age / ${life.toFixed(2)}, 0.0, 1.0) * smoothstep(0.0, 0.12, age);
+        float s = ${(size * 0.7).toFixed(2)} * (1.0 + age * ${grow.toFixed(2)}) * (0.8 + aSeed * 0.4);
+        float r = aSeed * 6.28 + age * (aSeed - 0.5) * 0.6; vRot = vec2(cos(r), sin(r));
+        vec4 mvPosition = modelViewMatrix * vec4(aOff + vec3(0.0, age * ${rise.toFixed(2)}, 0.0), 1.0);
+        mvPosition.xy += mat2(vRot.x, vRot.y, -vRot.y, vRot.x) * position.xy * s;
+        vUv = uv; gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uCol; uniform vec3 uSun; uniform float uOp; varying vec2 vUv; varying float vA; varying vec2 vRot;
+      #include <fog_pars_fragment>
+      void main() {
+        float a = texture2D(uMap, vUv).a * vA * uOp; if (a < 0.01) discard;
+        vec3 col = uCol;
+        ${FX_HQ && !additive ? `vec2 p = vUv * 2.0 - 1.0; vec3 n = normalize(vec3(p, sqrt(max(0.0, 1.0 - dot(p, p))) + 0.2)); // bola palsu: sisi menghadap matahari terang, bawah gelap
+        vec3 sv = normalize((viewMatrix * vec4(uSun, 0.0)).xyz); col *= 0.55 + 0.6 * max(dot(n, sv), 0.0) + 0.15 * p.y;` : ''}
+        gl_FragColor = vec4(col, a);
+        #include <fog_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh);
   return {
-    add(p, t, jit = 0) { geo.attributes.position.setXYZ(i0, p.x + (Math.random() - 0.5) * jit, p.y + Math.random() * jit, p.z + (Math.random() - 0.5) * jit); birth[i0] = t; i0 = (i0 + 1) % max; },
-    update(t, dt) {
-      u.uT.value = t; const ps = geo.attributes.position;
-      for (let i = 0; i < max; i++) if (birth[i] > -1e8) { if (t - birth[i] > life) { ps.setY(i, -1e6); birth[i] = -1e9; } else if (rise) ps.setY(i, ps.getY(i) + dt * rise); }
-      ps.needsUpdate = true; geo.attributes.birth.needsUpdate = true;
-    },
+    add(p, t, jit = 0) { off[i0 * 3] = p.x + (Math.random() - 0.5) * jit; off[i0 * 3 + 1] = p.y + Math.random() * jit; off[i0 * 3 + 2] = p.z + (Math.random() - 0.5) * jit; birth[i0] = t; seed[i0] = Math.random(); i0 = (i0 + 1) % max; dirty = true; },
+    update(t) { mat.uniforms.uT.value = t; if (gfx.sunDir) mat.uniforms.uSun.value.copy(gfx.sunDir); if (dirty) { geo.attributes.aOff.needsUpdate = geo.attributes.aBirth.needsUpdate = geo.attributes.aSeed.needsUpdate = true; dirty = false; } },
   };
+  var dirty = false;
 }
 const smokeFx = makePuffs(1800, 0x8e8e8e, 13, 8, 9, 0.55, 0.55);
 const vaporFx = makePuffs(1400, 0xffffff, 3.2, 1.4, 0, 1.2, 0.5); // uap di ujung sayap saat menikung tajam
 const contrailFx = makePuffs(2400, 0xf4f6fa, 5, 14, 0, 0.35, 0.35); // jejak kondensasi di ketinggian
-const fireFx = makePuffs(900, 0xffb050, 10, 1.1, 8, 2.4, 0.95); // bola api ledakan
+const fireFx = makePuffs(900, HOT(3.2, 1.5, 0.45), 10, 1.1, 8, 2.4, 0.9, true); // bola api ledakan
 const darkFx = makePuffs(1200, 0x3b3733, 18, 7, 7, 0.8, 0.65); // asap hitam ledakan
 let fxT = 0;
 function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
@@ -1451,4 +1477,4 @@ function frame(now) {
 buildMenu();
 connect();
 requestAnimationFrame(frame);
-window.__skywar = { me, sim, air, world, keys, settings, bombs, fd, aim, send, applySettings, get snap() { return snap; } }; // untuk pengujian
+window.__skywar = { me, sim, air, world, keys, settings, bombs, fd, aim, send, explode, smokeFx, V3, applySettings, get snap() { return snap; } }; // untuk pengujian
