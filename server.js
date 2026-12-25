@@ -152,7 +152,7 @@ const roomList = () => [...rooms.values()].map((r) => ({ code: r.code, n: r.conn
 function enter(ws, room) {
   if (room.conns.size >= MAX_PLAYERS) return rawSend(ws, { t: 'err', text: 'Sesi itu sudah penuh.' });
   ws.room = room; ws.pid = nextId++;
-  room.conns.set(ws.pid, ws); room.emptySince = 0;
+  room.conns.set(ws.pid, ws); room.prevSnap = null; room.emptySince = 0;
   room.game.join(ws.pid);
   rawSend(ws, { t: 'w', id: ws.pid, room: room.code, cfg: room.game.cfg, dead: room.game.deadList() });
 }
@@ -177,13 +177,28 @@ wss.on('connection', (ws) => {
   ws.on('error', () => {});
 });
 
+// Hemat bandwidth: kirim bagian snapshot yang jarang berubah hanya saat berubah (penuh tiap ~2 detik untuk pemain baru)
+const STATIC = ['n', 'tm', 'pl', 'cn', 'bt', 'ci', 'mk'];
+function slim(room, s, full) {
+  const prev = room.prevSnap || (room.prevSnap = { top: {}, pl: new Map() });
+  for (const k of Object.keys(s)) {
+    if (k === 't' || k === 'pl' || k === 'ms' || k === 'left') continue;
+    const j = JSON.stringify(s[k]);
+    if (!full && prev.top[k] === j) delete s[k]; else prev.top[k] = j;
+  }
+  for (const p of s.pl) {
+    const j = STATIC.map((k) => p[k]).join('|');
+    if (!full && prev.pl.get(p.i) === j) for (const k of STATIC) delete p[k]; else prev.pl.set(p.i, j);
+  }
+  return s;
+}
 let last = Date.now(), n = 0;
 setInterval(() => {
   const t = Date.now(), dt = Math.min(0.1, (t - last) / 1000); last = t; n++;
   for (const room of rooms.values()) {
     if (!room.conns.size) { if (t - room.emptySince > 60000) { rooms.delete(room.code); console.log(`[sesi] ${room.code} ditutup (kosong)`); } continue; }
     try { room.game.tick(dt); } catch (e) { console.error('[game] tick gagal:', e); }
-    if (n % 2 === 0) { const str = JSON.stringify(room.game.snapshot()); for (const ws of room.conns.values()) rawSend(ws, str); }
+    if (n % 2 === 0) { const str = JSON.stringify(slim(room, room.game.snapshot(), n % 80 === 0)); for (const ws of room.conns.values()) rawSend(ws, str); }
   }
 }, 25);
 

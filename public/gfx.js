@@ -10,6 +10,7 @@ export const WEATHER = {
   berawan: { name: 'Berawan', elev: 38, turb: 10, ray: 0.7, fog: 0xa7b1bc, far: 26000, clouds: 1, cloud: 0xc4c9cf, sun: 3.0, amb: 3.0, exp: 0.5, rain: 0 },
   hujan: { name: 'Hujan', elev: 32, turb: 18, ray: 0.35, fog: 0x7c858e, far: 8000, clouds: 1, cloud: 0x8a9097, sun: 1.2, amb: 2.8, exp: 0.5, rain: 1 },
   pagi: { name: 'Pagi berkabut', elev: 9, turb: 6, ray: 1.8, fog: 0xc9c2b8, far: 18000, clouds: 0.45, cloud: 0xffe2c8, sun: 4.2, amb: 2.0, exp: 0.6, rain: 0 },
+  malam: { name: 'Malam (lampu kota)', elev: 14, turb: 1.5, ray: 0.25, fog: 0x1a2233, far: 22000, clouds: 0.25, cloud: 0x3a4250, sun: 0.9, amb: 0.7, exp: 0.5, rain: 0, night: 1.6 },
   senja: { name: 'Senja', elev: 4, turb: 5, ray: 2.6, fog: 0xd49b76, far: 40000, clouds: 0.5, cloud: 0xffc7a0, sun: 5.0, amb: 1.4, exp: 0.6, rain: 0 },
 };
 // detail = radius lapisan citra tajam [zoom 15, zoom 17] dalam petak
@@ -127,6 +128,8 @@ float fres = pow(1.0 - abs(dot(normalize(vViewPosition), vec3(0.0, 0.0, 1.0))), 
   g.apply = (set) => {
     g.set = set;
     const wx = g.weather = WEATHER[set.weather] || WEATHER.cerah, q = QUALITY[set.quality] || QUALITY.sedang;
+    window.SKYWAR_NIGHT = wx.night || (wx === WEATHER.senja ? 0.5 : 0); for (const m of window.SKYWAR_GLOW || []) m.emissiveIntensity = window.SKYWAR_NIGHT; // jendela menyala
+    sky.visible = !wx.night; scene.background = wx.night ? new THREE.Color(0x0b1220) : null; // langit malam gelap
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
     g.trees = q.trees || 0; ao.enabled = !g.lite && (set.quality === 'tinggi' || set.quality === 'ultra'); bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);

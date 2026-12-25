@@ -365,8 +365,10 @@ export function createWorld(scene) {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
       geo.computeVertexNormals();
-      const opt = { vertexColors: true, map: facadeTexture(cls), side: THREE.DoubleSide };
-      const m = new THREE.Mesh(geo, cls === 2 ? new THREE.MeshStandardMaterial({ ...opt, metalness: 0.75, roughness: 0.18 }) : new THREE.MeshLambertMaterial(opt));
+      const opt = { vertexColors: true, map: facadeTexture(cls), emissiveMap: city.windowGlow(), emissive: 0xffc98a, emissiveIntensity: 0, side: THREE.DoubleSide };
+      const m = new THREE.Mesh(geo, cls === 2 && !window.SKYWAR_LITE ? new THREE.MeshStandardMaterial({ ...opt, metalness: 0.75, roughness: 0.18 }) : new THREE.MeshLambertMaterial(opt));
+      (window.SKYWAR_GLOW = window.SKYWAR_GLOW || []).push(m.material);
+      if (window.SKYWAR_NIGHT) m.material.emissiveIntensity = window.SKYWAR_NIGHT;
       m.castShadow = m.receiveShadow = true;
       group.add(m);
       return { geo, pos0: Float32Array.from(o.pos), col0: Float32Array.from(o.col) };

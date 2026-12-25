@@ -123,16 +123,27 @@ function roofTex(tile) {
   else { g.fillStyle = '#6c6f72'; g.fillRect(0, 0, 256, 256); for (let i = 0; i < 900; i++) { g.fillStyle = Math.random() > 0.5 ? '#ffffff12' : '#00000018'; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); } g.fillStyle = '#7d8083'; g.fillRect(30, 40, 46, 30); g.fillRect(150, 150, 60, 36); g.fillStyle = '#5a5d60'; g.fillRect(100, 60, 30, 30); g.strokeStyle = '#8b8e91'; g.lineWidth = 3; g.strokeRect(6, 6, 244, 244); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+// Jendela menyala saat malam: sebagian jendela acak berwarna hangat, sisanya gelap (dipakai sebagai emissiveMap)
+let GLOW = null;
+export function windowGlow() {
+  if (GLOW) return GLOW;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (Math.random() < 0.38) { const v = 150 + Math.random() * 105 | 0; g.fillStyle = `rgb(${v},${v * 0.85 | 0},${v * 0.6 | 0})`; g.fillRect(x * 8 + 2, y * 8 + 2, 4, 5); }
+  GLOW = new THREE.CanvasTexture(c); GLOW.wrapS = GLOW.wrapT = THREE.RepeatWrapping; GLOW.colorSpace = THREE.SRGBColorSpace; return GLOW;
+}
 const GLASS = ['glassBlue', 'glassGreen', 'glassDark', 'glassBronze', 'glassSilver'], SOLID = ['office', 'stone', 'brick', 'white', 'concrete'];
 let MATS = null;
 function materials() {
   if (MATS) return MATS;
   MATS = {};
-  for (const k of GLASS) MATS[k] = new THREE.MeshStandardMaterial({ map: facade(k), vertexColors: true, metalness: 0.88, roughness: 0.14, envMapIntensity: 1.5, side: THREE.DoubleSide });
-  for (const k of SOLID) MATS[k] = new THREE.MeshStandardMaterial({ map: facade(k), vertexColors: true, metalness: 0.05, roughness: 0.86, side: THREE.DoubleSide });
+  const Std = window.SKYWAR_LITE ? (o) => { delete o.metalness; delete o.roughness; delete o.envMapIntensity; return new THREE.MeshLambertMaterial(o); } : (o) => new THREE.MeshStandardMaterial(o); // mode Hemat: Lambert jauh lebih ringan
+  for (const k of GLASS) MATS[k] = Std({ map: facade(k), emissiveMap: windowGlow(), emissive: 0xffc98a, emissiveIntensity: 0, vertexColors: true, metalness: 0.88, roughness: 0.14, envMapIntensity: 1.5, side: THREE.DoubleSide });
+  for (const k of SOLID) MATS[k] = Std({ map: facade(k), emissiveMap: windowGlow(), emissive: 0xffc98a, emissiveIntensity: 0, vertexColors: true, metalness: 0.05, roughness: 0.86, side: THREE.DoubleSide });
   MATS.roof = new THREE.MeshLambertMaterial({ map: roofTex(false), vertexColors: true, side: THREE.DoubleSide });
   MATS.tile = new THREE.MeshLambertMaterial({ map: roofTex(true), vertexColors: true, side: THREE.DoubleSide });
-  MATS.metal = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
+  MATS.metal = Std({ color: 0xffffff, vertexColors: true, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
+  for (const k of GLASS.concat(SOLID)) { (window.SKYWAR_GLOW = window.SKYWAR_GLOW || []).push(MATS[k]); MATS[k].emissiveIntensity = window.SKYWAR_NIGHT || 0; }
   return MATS;
 }
 

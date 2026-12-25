@@ -22,7 +22,8 @@ const GRAV = 9.81;
 
 // ---------- adegan
 // Mode Hemat (HP / PC lama): tanpa antialias, tanpa model 3D Sketchfab yang berat (pakai model buatan program)
-const LITE = (() => { try { const q = JSON.parse(localStorage.getItem('skywar-settings') || '{}').quality; return q ? q === 'hemat' : matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
+const WEAK = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2; // HP / PC sangat lama
+const LITE = (() => { try { const q = JSON.parse(localStorage.getItem('skywar-settings') || '{}').quality; return q ? q === 'hemat' : WEAK; } catch { return false; } })();
 window.SKYWAR_LITE = LITE;
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !LITE, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
@@ -64,7 +65,8 @@ addEventListener('resize', resize);
 // ---------- pengaturan (disimpan per browser)
 const settings = { control: 'mouse', sens: '1', levelCam: true, quality: 'tinggi', weather: 'cerah', shadows: true, bloom: true, cine: true, clouds: true, bigFar: true, sound: true };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('skywar-settings') || '{}')); } catch { /* bawaan */ }
-if (!localStorage.getItem('skywar-settings') && matchMedia('(pointer: coarse)').matches) { settings.control = 'touch'; settings.quality = 'hemat'; settings.shadows = settings.bloom = false; } // HP / tablet
+if (!localStorage.getItem('skywar-settings') && WEAK) { if (matchMedia('(pointer: coarse)').matches) settings.control = 'touch'; settings.quality = 'hemat'; settings.shadows = settings.bloom = settings.cine = false; } // HP / tablet / PC lama
+else if (!localStorage.getItem('skywar-settings') && (navigator.hardwareConcurrency || 8) <= 4) { settings.quality = 'rendah'; settings.cine = false; } // laptop kantor
 if (settings.v !== 2) { settings.v = 2; if (settings.quality === 'sedang') settings.quality = 'tinggi'; settings.cine = true; } // sekali saja: naikkan ke HD
 function applySettings() {
   gfx.apply(settings);
@@ -238,12 +240,17 @@ const onMsg = {
   },
 };
 
+const snapTop = {}, snapPl = new Map();
 function onSnap(s) {
+  // server hanya mengirim bagian yang berubah: lengkapi dari snapshot sebelumnya
+  for (const k in s) snapTop[k] = s[k]; s = Object.assign({}, snapTop);
+  for (const d of s.pl) { if (d.n !== undefined) snapPl.set(d.i, { n: d.n, tm: d.tm, pl: d.pl, cn: d.cn, bt: d.bt, ci: d.ci, mk: d.mk }); else Object.assign(d, snapPl.get(d.i)); }
   snap = s; hostId = s.h;
   const now = performance.now(), seen = new Set();
   for (const d of s.pl) {
     seen.add(d.i);
     let o = air.get(d.i);
+    if (d.pl === undefined) continue;
     if (!o || o.plane !== d.pl) {
       if (o) scene.remove(o.mesh);
       o = { mesh: ALL[d.pl].ground ? buildGround(ALL[d.pl]) : buildPlane(ALL[d.pl]), plane: d.pl, p: new V3(), q: new Quat(), vel: new V3(), fresh: true, al: 0 };
