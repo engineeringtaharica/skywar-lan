@@ -191,6 +191,8 @@ export function buildPlane(spec) {
   return buildAircraftModel(spec, (s) => protos.get(s.id).clone());
 }
 
+export function buildProto(spec) { if (!protos.has(spec.id)) protos.set(spec.id, makeProto(spec)); return protos.get(spec.id).clone(); }
+
 export function disposeObj(o) {
   o.traverse((m) => {
     if (m.geometry) m.geometry.dispose();

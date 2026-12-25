@@ -57,7 +57,7 @@ function createGame({ broadcast, sendTo, now = Date.now, rand = Math.random }) {
   const ents = new Map();
   let bullets = [], missiles = [], decoys = []; // decoys = flare/chaff yang masih menyala
   let nextBot = 100000, nextMsl = 1;
-  const cfg = { map: 0, mode: 'pvp', bots: [0, 0], era: 'all', time: 0, lvl: 'med', wx: 'cerah', sun: 125 };
+  const cfg = { map: 0, mode: 'pvp', bots: [0, 0], era: 'all', time: 0, lvl: 'med', wx: 'cerah', tod: 'siang' };
   let waiting = false, ending = null, tm = null; // waiting: jam berhenti sampai ada yang terbang lagi; tm: jam mode dogfight
   const limitMs = (defSec) => (cfg.time ? cfg.time * 60 : defSec) * 1000;
   const finish = (win, text, solo) => { if (!ending) ending = { win, text, solo: solo ? 1 : 0 }; }; // dijalankan di akhir tick
@@ -344,7 +344,7 @@ function createGame({ broadcast, sendTo, now = Date.now, rand = Math.random }) {
   function fighterTick(b, dt) {
     const sp = ALL[b.plane];
     if (!b.alive) { if (now() - b.diedAt > BOT_RESPAWN_MS) placeBot(b); return; }
-    let tgt = null, best = Infinity;
+    let tgt = null, best = { pagi: 5000, sore: 4500, malam: 2200 }[cfg.tod] || Infinity; // waktu: bot juga hanya melihat musuh sejauh ini
     for (const e of ents.values()) {
       if (e.role !== 'pilot' || !e.alive || e === b || (e.bot === 3 && !boss) || side(e) === side(b)) continue;
       const d = len(sub(e.p, b.p));
@@ -518,7 +518,7 @@ function createGame({ broadcast, sendTo, now = Date.now, rand = Math.random }) {
       cfg.map = map; cfg.mode = m.mode; cfg.era = Object.prototype.hasOwnProperty.call(ERAS, m.era) ? m.era : 'all';
       cfg.time = TIMES.includes(m.time | 0) ? m.time | 0 : 0;
       cfg.lvl = BOT_LV[m.lvl] ? m.lvl : 'med';
-      cfg.wx = /^[a-z]{3,10}$/.test(m.wx) ? m.wx : 'cerah'; cfg.sun = ((m.sun | 0) % 360 + 360) % 360; // cuaca & arah matahari ditentukan pembuat sesi
+      cfg.wx = /^[a-z]{3,10}$/.test(m.wx) ? m.wx : 'cerah'; cfg.tod = ['pagi', 'siang', 'sore', 'malam'].includes(m.tod) ? m.tod : 'siang'; // cuaca & arah matahari ditentukan pembuat sesi
       cfg.bots = m.mode === 'pvp' ? [0, 0] : [0, 1].map((i) => clamp(b[i] | 0, 0, MAX_BOTS));
       resetMatch();
       broadcast({ t: 'cfg', cfg });

@@ -5,7 +5,7 @@ import * as city from './city.js';
 
 const { toLocal, pointOf, structHp, ARENA, RELIEF, REARM } = window.GAME_DATA;
 const TEAM_COL = [0x2f7bff, 0xe5392d];
-const TZ = 13, SEG = 32, COVER = ARENA * 2 + 9000, CELL = 150;
+const TZ = 13, SEG = 32, COVER = 15000, CELL = 150; // peta dipotong 15×15 km (area main 10×10 km)
 
 // Pemain dari internet (mis. lewat ngrok) mengambil citra satelit & ketinggian langsung dari penyedianya,
 // bukan lewat server rumah, supaya kuota bandwidth ngrok tidak cepat habis.
@@ -95,13 +95,15 @@ function facadeTexture(kind) {
 
 // Detail tanah saat terbang rendah: citra satelit buram dari dekat, jadi kartu grafis menambahkan butiran
 // (rumput/tanah) dan warna batu di lereng curam. Hanya terlihat dalam ±3 km dari kamera; tanpa tekstur tambahan.
+const CLOUD_U = window.SKYWAR_CLOUDU = { t: { value: 0 }, amt: { value: 0.35 } }; // bayangan awan bergerak di tanah
 function groundDetail(m, fadeEdge) {
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.gdT = CLOUD_U.t; sh.uniforms.gdC = CLOUD_U.amt;
     if (fadeEdge) sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n#ifdef USE_MAP\n{ vec2 e = min(vMapUv, 1.0 - vMapUv); diffuseColor.a *= smoothstep(0.0, 0.08, min(e.x, e.y)); }\n#endif');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWPos; varying vec3 vWNrm;
+varying vec3 vWPos; varying vec3 vWNrm; uniform float gdT; uniform float gdC;
 float gdH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(gdH(i), gdH(i + vec2(1, 0)), f.x), mix(gdH(i + vec2(0, 1)), gdH(i + vec2(1, 1)), f.x), f.y); }`)
@@ -110,7 +112,9 @@ float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
   float n1 = gdN(vWPos.xz * 0.4), n2 = gdN(vWPos.xz * 0.06), n3 = gdN(vWPos.xz * 2.1);
   float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
-  diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF); }`);
+  diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF);
+  vec2 cp = (vWPos.xz + vec2(gdT * 14.0, gdT * 6.0)) * 0.0009; float cn = gdN(cp) * 0.65 + gdN(cp * 2.3) * 0.35;
+  diffuseColor.rgb *= 1.0 - smoothstep(0.62 - gdC * 0.25, 0.8 - gdC * 0.2, cn) * 0.38 * min(1.0, gdC * 2.0); }`);
   };
   return m;
 }
@@ -294,13 +298,13 @@ export function createWorld(scene) {
     const spots = [[], []];
     for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
       const o = (j * 64 + i) * 4, r = data[o], g = data[o + 1], b = data[o + 2];
-      if (!(g > r * 1.06 && g > b * 1.08 && g > 35 && g < 190)) continue; // hijau vegetasi, bukan air/atap/jalan
+      if (!(g > r * 1.06 && g > b * 1.15 && g > 35 && g < 190)) continue; // hijau vegetasi, bukan air/atap/jalan (air dangkal kebiruan ditolak)
       const per = g > r * 1.2 ? 3 : 1;
       for (let k = 0; k < per; k++) {
         const x = x0 + (i + Math.random()) * step, z = z0 + (j + Math.random()) * step;
         if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
         if (Math.random() > Math.exp(-((x * x + z * z) / 3.2e7))) continue; // paling rapat di tengah peta (±5 km), tempat pertempuran
-        const h = w.height(x, z); if (h < 0.5 || w.near(_tp.set(x, h + 4, z), 6).size) continue; // tidak di laut, tidak menembus gedung
+        const h = w.height(x, z); if (h < 2.5 || w.near(_tp.set(x, h + 4, z), 6).size) continue; // tidak di laut, tidak menembus gedung
         spots[Math.random() < 0.25 ? 1 : 0].push(x, h, z);
       }
     }
@@ -449,10 +453,10 @@ export function createWorld(scene) {
     const n = 2 ** TZ, latR = map.lat * Math.PI / 180;
     const fx = (map.lon + 180) / 360 * n, fy = (1 - Math.asinh(Math.tan(latR)) / Math.PI) / 2 * n;
     const tile = 40075016.686 * Math.cos(latR) / n;
-    let TN = Math.ceil(COVER / tile); if (TN % 2 === 0) TN++; TN = Math.max(7, Math.min(11, TN));
+    let TN = Math.round(COVER / tile); if (TN % 2 === 0) TN++; TN = Math.max(3, Math.min(11, TN));
     const tx0 = Math.floor(fx) - (TN - 1) / 2, ty0 = Math.floor(fy) - (TN - 1) / 2;
     const G = TN * SEG + 1, grid = new Float32Array(G * G);
-    w.tile = tile; w.G = G; w.ox = (tx0 - fx) * tile; w.oz = (ty0 - fy) * tile;
+    w.tile = tile; w.G = G; w.ox = (tx0 - fx) * tile; w.oz = (ty0 - fy) * tile; window.SKYWAR_MAPBOX = [w.ox, w.oz, w.ox + TN * tile, w.oz + TN * tile]; // batas citra satelit (untuk laut)
     w.half = TN * tile / 2; w.limit = Math.min(ARENA, w.half * 0.85);
 
     const cv = document.createElement('canvas'); cv.width = cv.height = 256;

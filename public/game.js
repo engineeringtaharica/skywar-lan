@@ -144,6 +144,8 @@ function connect() {
   ws.onclose = () => { $('msg').textContent = $('lobbyMsg').textContent = 'Koneksi ke server terputus. Mencoba lagi…'; me.role = 'menu'; setPaused(false); openMenu(); setTimeout(() => location.reload(), 3000); };
 }
 let roomsNow = [];
+const TOD_SPOT = { pagi: 5000, siang: 99999, sore: 4500, malam: 2200 }; // jarak penanda musuh terlihat
+const TOD = { pagi: 'Pagi (penanda musuh 5 km)', siang: 'Siang (penanda tanpa batas)', sore: 'Sore (penanda 4,5 km)', malam: 'Malam (penanda 2,2 km, lampu kota)' };
 { // menu utama: Main cepat / Gabung / Buat / Pengaturan / Panduan
   const nav = $('mainNav'), jp = $('joinPanel');
   nav.addEventListener('click', (e) => {
@@ -155,7 +157,17 @@ let roomsNow = [];
     else if (go === 'help') setPaused(true, 'pHelp');
   });
   $('joinBack').onclick = $('joinX').onclick = () => { jp.classList.add('hidden'); nav.classList.remove('hidden'); };
-  $('pauseX').onclick = () => setPaused(false);
+  $('pauseX').onclick = $('sSave').onclick = () => setPaused(false);
+  // menu pengaturan bergaya Ocean Wars: kartu preset kualitas, sakelar, FPS langsung
+  const QD = { hemat: ['LAPTOP LEMAH', 'Sangat ringan', 'Lancar di laptop tanpa kartu grafis', 5], rendah: ['PC LAMA', 'Minimal', 'PC atau laptop lama', 4], sedang: ['GRAFIS TERPADU', 'Rendah–Sedang', 'Intel / AMD terpadu', 3], tinggi: ['SEIMBANG', 'Tinggi', 'Bayangan, bloom, AO', 2], ultra: ['KARTU GRAFIS KUAT', 'Ultra', 'Awan volumetrik, air memantulkan', 1] };
+  for (const k in QD) { const [tag, n, d, bars] = QD[k], b = document.createElement('button'); b.className = 'qc'; b.dataset.q = k;
+    b.innerHTML = `<span class="tag">${tag}</span><b>${n}</b><small>${d}</small><span class="bars">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= bars ? 'on' : ''}"></i>`).join('')}</span>`;
+    b.onclick = () => { $('sQuality').value = k; $('sQuality').dispatchEvent(new Event('change')); document.querySelectorAll('.qc').forEach((x) => x.classList.toggle('on', x === b)); }; $('qCards').appendChild(b); }
+  const qOn = () => document.querySelectorAll('.qc').forEach((x) => x.classList.toggle('on', x.dataset.q === settings.quality)); qOn();
+  document.querySelectorAll('.sside button[data-sg]').forEach((b) => b.onclick = () => { document.querySelectorAll('.sside button[data-sg]').forEach((x) => x.classList.toggle('on', x === b)); for (const id of ['gG', 'gS', 'gC']) $(id).classList.toggle('hidden', id !== b.dataset.sg); $('sgTitle').textContent = b.textContent.slice(2).trim(); });
+  $('sReset').onclick = () => { try { localStorage.removeItem('skywar-settings'); } catch { /* */ } location.reload(); };
+  try { const gl = document.createElement('canvas').getContext('webgl'), ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); $('gpuInfo').innerHTML = 'Kartu grafis:<br><b>' + (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'tidak diketahui').replace(/ANGLE \(|\)$/g, '').slice(0, 60) + '</b>'; } catch { /* */ }
+  { let fr = 0, t0 = performance.now(); const tick = () => { fr++; const t = performance.now(); if (t - t0 > 500) { $('fpsNow').textContent = Math.round(fr * 1000 / (t - t0)); fr = 0; t0 = t; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
   // geser dengan menyeret (mouse): daftar pesawat & panel bisa digeser tanpa scrollbar; layar sentuh memakai geser bawaan
   for (const id of ['planes', 'roomList']) { const el = $(id); let down = false, sx = 0, sy = 0, moved = 0;
     el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; down = true; moved = 0; sx = e.clientX; sy = e.clientY; });
@@ -173,8 +185,8 @@ function showRooms(list) {
 setInterval(() => { if (!roomCode) send({ t: 'rooms' }); }, 3000);
 function applyCfg(c) {
   const mapChanged = c.map !== cfg.map || !world.grid;
-  cfg = { map: c.map, mode: c.mode, bots: c.bots.slice(), era: c.era || 'all', time: c.time || 0, lvl: c.lvl || 'med', wx: c.wx || 'cerah', sun: c.sun ?? 125 }; $('timeSel').value = cfg.time; $('lvlSel').value = cfg.lvl; $('wxSel').value = cfg.wx; $('sunSel').value = cfg.sun; lvlShow();
-  if (settings.weather !== cfg.wx || window.SKYWAR_SUNAZ !== cfg.sun) { settings.weather = cfg.wx; window.SKYWAR_SUNAZ = cfg.sun; applySettings(); } // cuaca sesi berlaku untuk semua pemain
+  cfg = { map: c.map, mode: c.mode, bots: c.bots.slice(), era: c.era || 'all', time: c.time || 0, lvl: c.lvl || 'med', wx: c.wx || 'cerah', tod: c.tod || 'siang' }; $('timeSel').value = cfg.time; $('lvlSel').value = cfg.lvl; $('wxSel').value = cfg.wx; $('sunSel').value = cfg.tod; lvlShow();
+  if (settings.weather !== cfg.wx || window.SKYWAR_TOD !== cfg.tod) { settings.weather = cfg.wx; window.SKYWAR_TOD = cfg.tod; applySettings(); } // cuaca sesi berlaku untuk semua pemain
   const map = MAPS[cfg.map];
   $('mapName').textContent = map.name; $('modeName').textContent = MODES[cfg.mode] + (cfg.era === 'all' ? '' : ` · hanya pesawat ${ERAS[cfg.era]}`);
   $('mission').textContent = `Pangkalan isi ulang — Biru: ${map.bases[0].n} · Merah: ${map.bases[1].n}. ` + (cfg.mode === 'mission' ? 'Di mode ini isi ulang dengan mendarat di landasan, atau terbang rendah dan pelan di atasnya. ' : 'Terbang masuk ke lingkaran pangkalan tim Anda selama 3 detik, atau mendarat. ');
@@ -323,6 +335,10 @@ function onSnap(s) {
 
 // ---------- menu utama
 let lastMenuRefresh = 0;
+const silQ = []; // siluet tampak atas dibuat bertahap agar menu tidak tersendat
+setInterval(() => { const it = silQ.shift(); if (!it) return; try { const img = new Image(); img.className = 'sil'; img.src = hangar.silhouette(it[1]); it[0].prepend(img); } catch (e) { /* abaikan */ } }, 60);
+// model .glb diunduh & disiapkan pelan-pelan saat di menu, supaya tidak tersendat saat pesawat muncul
+setInterval(() => { if (!menuOpen) return; const p = PLANES.find((x) => !warmed.has(x.id)); if (p) warm(p); }, 2500);
 function buildMenu() {
   const ERA_ORDER = ['ww2', 'cold', 'modern'];
   let lastEra = null;
@@ -333,6 +349,7 @@ function buildMenu() {
     b.innerHTML = `<span class="era">${p.era}</span><b>${p.name}</b><span class="st">${p.year} · ${p.country} · ${p.crew === 2 ? '2 kursi (pilot + kopilot)' : '1 kursi'}</span>` +
       `<span class="st">${Math.round(p.max * 3.6)} km/j · HP ${p.hp}${p.flares ? ' · ' + p.flares + ' flare' : ''}</span><span class="wp">${p.weapons.map((w) => `${w.name} ×${w.ammo}`).join('<br>')}</span>`;
     b.onclick = () => { if (cfg.era !== 'all' && p.eraKey !== cfg.era) return; selPlane = i; warm(p); refreshMenu(); };
+    silQ.push([b, p]);
     $('planes').appendChild(b);
   });
   MAPS.forEach((m, i) => $('mapSel').add(new Option(m.name, i)));
@@ -341,8 +358,8 @@ function buildMenu() {
   for (const id of ['loSel', 'rsLo']) { for (const k in LOADOUTS) $(id).add(new Option(LOADOUTS[k], k)); $(id).onchange = (ev) => { selLo = ev.target.value; $('loSel').value = $('rsLo').value = selLo; }; }
   $('rsGo').onclick = () => deploy(); $('rsMenu').onclick = () => { $('respawn').classList.add('hidden'); toMenuLocal(); };
   for (const k in BOT_LV) $('lvlSel').add(new Option(BOT_LV[k].n, k));
-  for (const k in WEATHER) $('wxSel').add(new Option(WEATHER[k].name, k));
-  for (const [v, n] of [[35, 'Timur laut'], [90, 'Timur'], [125, 'Tenggara'], [180, 'Selatan'], [235, 'Barat daya'], [270, 'Barat'], [325, 'Barat laut'], [0, 'Utara']]) $('sunSel').add(new Option(n, v));
+  for (const k of ['cerah', 'berawan', 'hujan']) $('wxSel').add(new Option(WEATHER[k].name, k));
+  for (const k in TOD) $('sunSel').add(new Option(TOD[k], k));
   $('modeSel').addEventListener('change', lvlShow);
   for (const t of TIMES) $('timeSel').add(new Option(t ? `${t} menit` : 'Bawaan mode', t));
   $('statsBack').onclick = () => $('stats').classList.add('hidden');
@@ -353,7 +370,7 @@ function buildMenu() {
   document.querySelectorAll('.team').forEach((b) => { b.onclick = () => { selTeam = +b.dataset.t; refreshMenu(); }; });
   try { $('name').value = localStorage.getItem('skywar-name') || ''; } catch { /* abaikan */ }
   $('deploy').onclick = deploy;
-  $('apply').onclick = () => send({ t: 'cfg', map: +$('mapSel').value, mode: $('modeSel').value, era: $('eraSel').value, time: +$('timeSel').value, lvl: $('lvlSel').value, wx: $('wxSel').value, sun: +$('sunSel').value, bots: [clamp(+$('botA').value | 0, 0, MAX_BOTS), clamp(+$('botB').value | 0, 0, MAX_BOTS)] });
+  $('apply').onclick = () => send({ t: 'cfg', map: +$('mapSel').value, mode: $('modeSel').value, era: $('eraSel').value, time: +$('timeSel').value, lvl: $('lvlSel').value, wx: $('wxSel').value, tod: $('sunSel').value, bots: [clamp(+$('botA').value | 0, 0, MAX_BOTS), clamp(+$('botB').value | 0, 0, MAX_BOTS)] });
   // jeda & pengaturan
   $('pHelp').appendChild($('keys').cloneNode(true)).removeAttribute('id');
   for (const k in QUALITY) $('sQuality').add(new Option(QUALITY[k].name, k));
@@ -373,7 +390,7 @@ function showTab(id) {
   document.querySelectorAll('#pause .tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
 }
 function setPaused(on, tab = 'pMain') {
-  paused = on; $('pause').classList.toggle('hidden', !on);
+  paused = on; $('pause').classList.toggle('hidden', !on); $('pause').classList.toggle('setmode', on && tab === 'pSet');
   const inGame = me.role !== 'menu';
   $('pQuit').classList.toggle('hidden', !inGame); $('pauseNote').classList.toggle('hidden', !inGame);
   if (on) { showTab(tab); for (const k in keys) keys[k] = false; look.drag = false; aim.fire = aim.zoom = aim.free = false; if (locked()) document.exitPointerLock(); }
@@ -1229,6 +1246,7 @@ function drawHUD(dt, tsec) {
     if (id === me.air || !o.d.al) continue;
     const s = toScreen(o.mesh.position); if (!s) continue;
     const dm = ffa(), dist = o.mesh.position.distanceTo(pose.p), foe = dm || o.team !== team, c = dm ? '#ff5a4d' : TEAM_CSS[o.team];
+    if (foe && dist > (TOD_SPOT[cfg.tod] || 99999)) continue; // waktu memengaruhi permainan: pagi/sore/malam musuh baru terlihat dari dekat
     g2.strokeStyle = c; g2.lineWidth = foe ? 1.5 : 1;
     if (o.d.bt === 2) { g2.beginPath(); g2.moveTo(s[0], s[1] - 13); g2.lineTo(s[0] + 13, s[1] + 10); g2.lineTo(s[0] - 13, s[1] + 10); g2.closePath(); g2.stroke(); }
     else g2.strokeRect(s[0] - 11, s[1] - 11, 22, 22);

@@ -1,7 +1,7 @@
 // Hangar 3D di menu: pesawat pilihan diputar di landasan (seperti War Thunder / World of Warplanes).
 // Renderer sendiri yang ringan: resolusi maks. 1×, 30 FPS, hanya jalan saat menu/lobi terbuka.
 import * as THREE from 'three';
-import { buildPlane } from './models.js';
+import { buildPlane, buildProto } from './models.js';
 
 const cv = document.createElement('canvas'); cv.id = 'hangar';
 document.body.prepend(cv);
@@ -66,3 +66,17 @@ function frame(t) {
   r.render(scene, cam);
 }
 requestAnimationFrame(frame);
+
+// Siluet tampak atas untuk kartu pesawat (dari model ringan, tanpa mengunduh .glb)
+let sr = null; const sScene = new THREE.Scene(), sCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), sMat = new THREE.MeshBasicMaterial({ color: 0xc9d6e6 });
+export function silhouette(spec) {
+  if (!sr) { sr = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); sr.setSize(220, 110, false); sr.setClearColor(0, 0); }
+  const m = buildProto(spec); sScene.clear(); sScene.add(m); sScene.overrideMaterial = sMat;
+  const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), half = Math.max(s.x / 2, s.z) * 0.55 + 0.3;
+  Object.assign(sCam, { left: -half * 2, right: half * 2, top: half, bottom: -half }); sCam.updateProjectionMatrix();
+  sCam.position.set(c.x, c.y + 50, c.z); sCam.up.set(0, 0, -1); sCam.lookAt(c.x, c.y, c.z);
+  m.rotation.y = Math.PI / 2; // hidung ke kanan seperti kartu kapal
+  b.setFromObject(m); b.getCenter(c); const s2 = b.getSize(new THREE.Vector3()), h2 = Math.max(s2.x / 4, s2.z / 2) * 1.1 + 0.2;
+  Object.assign(sCam, { left: -h2 * 2, right: h2 * 2, top: h2, bottom: -h2 }); sCam.updateProjectionMatrix(); sCam.position.set(c.x, c.y + 50, c.z); sCam.lookAt(c.x, c.y, c.z);
+  sr.render(sScene, sCam); return sr.domElement.toDataURL();
+}

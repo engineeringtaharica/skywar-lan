@@ -145,6 +145,27 @@
   .xbtn { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #ffffff2a; background: #0b1622cc; color: #e9c46a; font-size: 18px; line-height: 1; cursor: pointer; z-index: 2; }
   .xbtn:hover { background: #e9c46a; color: #1a1000; }
   #pause .card, #joinPanel { position: relative; }
+  #pause.setmode .card { width: min(1140px, 96vw) !important; max-height: 92vh; padding: 0 !important; display: flex; overflow: hidden; background: #08111bf2 !important; }
+  #pause.setmode .card > h1, #pause.setmode .card > .sub, #pause.setmode .tabs { display: none; }
+  #pause.setmode #pSet { display: flex; width: 100%; } #pSet.hidden { display: none !important; }
+  .sside { width: 230px; flex: none; background: #050b12; padding: 22px 0; display: flex; flex-direction: column; } .sside h4 { color: #e9c46a; letter-spacing: 4px; margin: 0 22px 18px; font-size: 13px; }
+  .sside button { text-align: left; background: none; border: 0; color: #c9d6e6; font: 700 17px system-ui, sans-serif; padding: 13px 22px; cursor: pointer; border-left: 3px solid transparent; } .sside button.on { background: #ffffff0d; color: #fff; border-left-color: #e9c46a; }
+  .sside .gpu { margin-top: auto; padding: 0 22px; color: #8ea3b5; font-size: 12px; }
+  .smain { flex: 1; padding: 22px 28px; overflow: auto; display: flex; flex-direction: column; }
+  .shead { display: flex; justify-content: space-between; align-items: flex-start; } .shead h2 { font: 800 30px system-ui, sans-serif; margin: 0; color: #fff; letter-spacing: 0; }
+  .fps { border: 1px solid #ffffff22; padding: 8px 14px; display: flex; gap: 8px; align-items: center; } .fps b { color: #6ee7a0; font-size: 26px; } .fps span { font-size: 11px; color: #8ea3b5; line-height: 1.1; }
+  #qCards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0 10px; }
+  .qc { text-align: left; border: 1px solid #ffffff1f; background: linear-gradient(160deg, #15283a, #0a1622); border-radius: 6px; padding: 12px; cursor: pointer; color: #dfe9f1; }
+  .qc .tag { display: inline-block; font-size: 10px; letter-spacing: 1px; background: #000a; padding: 3px 6px; color: #c9d6e6; margin-bottom: 26px; } .qc b { display: block; font-size: 17px; } .qc small { color: #8ea3b5; font-size: 12px; display: block; min-height: 32px; }
+  .qc .bars { display: flex; gap: 3px; margin-top: 8px; } .qc .bars i { flex: 1; height: 4px; background: #ffffff1a; } .qc .bars i.on { background: #6ee7a0; }
+  .qc.on { border-color: #e9c46a; box-shadow: 0 0 0 1px #e9c46a, 0 8px 24px #e9c46a22; } .qc.on .tag { background: #6ee7a0; color: #002010; }
+  .tg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 34px; } .tg { display: flex; justify-content: space-between; align-items: center; padding: 13px 0; border-bottom: 1px solid #ffffff12; cursor: pointer; gap: 12px; }
+  .tg span { font-weight: 700; color: #fff; } .tg small { display: block; font-weight: 400; color: #8ea3b5; font-size: 12px; }
+  .tg input[type=checkbox] { display: none; } .tg i { width: 50px; height: 28px; border-radius: 14px; background: #2b3d4d; position: relative; flex: none; transition: background .15s; }
+  .tg i::after { content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: #0b1622; transition: left .15s; } .tg input:checked + i { background: #e9c46a; } .tg input:checked + i::after { left: 26px; }
+  .sfoot { margin-top: auto; padding-top: 18px; border-top: 1px solid #ffffff14; display: flex; justify-content: space-between; } .sfoot button { padding: 12px 26px; background: none; border: 1px solid #ffffff55; color: #fff; font-weight: 700; }
+  .sfoot .gold { background: #f0c97a !important; color: #1a1000 !important; border: 0 !important; letter-spacing: 2px; font-weight: 900; }
+  @media (max-width: 800px) { #qCards { grid-template-columns: repeat(2, 1fr); } .tg2 { grid-template-columns: 1fr; } .sside { width: 120px; } }
   #lobby:not(.hidden) { display: block !important; text-align: left; } #lobby.hidden { display: none !important; } #lobby .logo, #lobby .arc, #joinPanel { margin-left: 3vw !important; margin-right: auto !important; width: fit-content; }
   #lobbyMsg { position: fixed; left: 4vw; bottom: 4vh; color: var(--acc); }
   #menu { padding: 0 !important; overflow: hidden !important; }
@@ -160,12 +181,13 @@
   #pInfo .kv em i { display: block; height: 100%; background: linear-gradient(90deg, #c98a12, #f6c453); border-radius: 2px; }
   #pInfo .wpn { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 6px; } #pInfo .wpn span { background: #ffffff10; border: 1px solid #ffffff1a; padding: 3px 8px; border-radius: 4px; font-size: 12px; }
   #pInfo { padding-bottom: 12px; margin-bottom: 10px; border-bottom: 1px solid #ffffff14; }
-  #planes { position: fixed; left: 0; right: 0; bottom: 0; height: 170px; display: flex !important; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 12px 22px; background: linear-gradient(transparent, #050b12f0 30%); z-index: 6; }
+  #planes { position: fixed; left: 0; right: 0; bottom: 0; height: 186px; display: flex !important; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 12px 22px; background: linear-gradient(transparent, #050b12f0 30%); z-index: 6; }
   #planes .eraHead { flex: none; writing-mode: vertical-rl; transform: rotate(180deg); color: #e9c46a; font-size: 11px; letter-spacing: 2px; font-weight: 800; border-right: 1px solid #c9a22755; padding: 0 0 0 6px; text-transform: uppercase; }
-  #planes .plane { flex: none; width: 190px; height: 142px; overflow: hidden; background: linear-gradient(160deg, #1a2a3a, #0c1520) !important; border: 1px solid #ffffff1a !important; border-radius: 8px; transition: transform .15s, border-color .15s; }
+  #planes .plane { flex: none; width: 190px; height: 158px; overflow: hidden; background: linear-gradient(160deg, #1a2a3a, #0c1520) !important; border: 1px solid #ffffff1a !important; border-radius: 8px; transition: transform .15s, border-color .15s; }
   #planes .plane:hover { transform: translateY(-4px); border-color: #ffffff55 !important; }
   #planes .plane.on { border-color: #f6c453 !important; box-shadow: 0 0 0 1px #f6c453, 0 6px 24px #f6c45333; }
   #planes .plane .wp { display: none; }
+  #planes .plane .sil { width: 100%; height: 58px; object-fit: contain; opacity: .85; margin: -4px 0 2px; filter: drop-shadow(0 2px 6px #0008); } #planes .plane.on .sil { opacity: 1; filter: drop-shadow(0 0 6px #f6c45388) sepia(.4) saturate(2) hue-rotate(5deg); }
   #deploy { position: fixed !important; top: 14px; left: 50%; transform: translateX(-50%) skewX(-10deg); z-index: 7; padding: 12px 54px !important; font: 900 22px system-ui, sans-serif !important; letter-spacing: 2px; color: #1a1000 !important; background: linear-gradient(#ffd56b, #d8960f) !important; border: 0 !important; border-radius: 4px; box-shadow: 0 6px 30px #f6c45355, inset 0 -3px 0 #0003; }
   #deploy:disabled { filter: grayscale(.8) brightness(.6); }
   #deploy:not(:disabled):hover { filter: brightness(1.12); }
@@ -224,17 +246,31 @@
     </div>
     <div id="pHelp" class="hidden"></div>
     <div id="pSet" class="hidden">
-      <div class="opt"><label for="sControl">Kendali<small>Bidik tetikus (seperti War Thunder) atau keyboard penuh</small></label><select id="sControl"><option value="mouse">Bidik tetikus</option><option value="keys">Keyboard</option><option value="touch">Layar sentuh (HP / tablet)</option></select></div>
-      <div class="opt"><label for="sSens">Kepekaan tetikus</label><select id="sSens"><option value="0.6">Rendah</option><option value="1">Sedang</option><option value="1.6">Tinggi</option></select></div>
-      <div class="opt"><label for="sLevel">Kamera cakrawala rata<small>Kamera orang ketiga tidak ikut berguling; mengurangi pusing</small></label><input type="checkbox" id="sLevel"></div>
-      <div class="opt"><label for="sQuality">Kualitas<small>Ketajaman gambar, citra satelit tajam di dekat pesawat, bayangan, awan</small></label><select id="sQuality"></select></div>
-      <div class="opt" style="display:none"><label for="sWeather">Cuaca<small>Mengubah langit, cahaya, dan jarak pandang di layar Anda</small></label><select id="sWeather"></select></div>
-      <div class="opt"><label for="sShadows">Bayangan<small>Pesawat, bangunan, dan lereng</small></label><input type="checkbox" id="sShadows"></div>
-      <div class="opt"><label for="sBloom">Bloom<small>Pendar cahaya matahari, afterburner, ledakan</small></label><input type="checkbox" id="sBloom"></div>
-      <div class="opt"><label for="sCine">Warna sinematik<small>Kontras, saturasi, dan tepi layar sedikit gelap</small></label><input type="checkbox" id="sCine"></div>
-      <div class="opt"><label for="sClouds">Awan</label><input type="checkbox" id="sClouds"></div>
-      <div class="opt"><label for="sBigFar">Perbesar pesawat yang jauh<small>Memudahkan melihat lawan; matikan untuk ukuran asli</small></label><input type="checkbox" id="sBigFar"></div>
-      <div class="opt"><label for="sSound">Suara</label><input type="checkbox" id="sSound"></div>
+      <aside class="sside"><h4>PENGATURAN</h4>
+        <button data-sg="gG" class="on">🖥 Grafis</button><button data-sg="gS">🔊 Suara</button><button data-sg="gC">🎮 Kontrol</button>
+        <div class="gpu" id="gpuInfo"></div></aside>
+      <section class="smain">
+        <div class="shead"><div><h2 id="sgTitle">Grafis</h2><p class="sub">Pilih preset kualitas, lalu atur detailnya. Langsung berlaku.</p></div><div class="fps"><b id="fpsNow">--</b><span>FPS<br>sekarang</span></div></div>
+        <div id="gG" class="sg">
+          <div id="qCards"></div>
+          <select id="sQuality" style="display:none"></select>
+          <div class="tg2">
+            <label class="tg"><span>Bayangan<small>Pesawat, gedung, lereng</small></span><input type="checkbox" id="sShadows"><i></i></label>
+            <label class="tg"><span>Bloom<small>Pendar matahari, afterburner, ledakan</small></span><input type="checkbox" id="sBloom"><i></i></label>
+            <label class="tg"><span>Warna sinematik<small>Kontras, saturasi, vinyet</small></span><input type="checkbox" id="sCine"><i></i></label>
+            <label class="tg"><span>Awan<small>Awan dan bayangannya di tanah</small></span><input type="checkbox" id="sClouds"><i></i></label>
+            <label class="tg"><span>Perbesar pesawat jauh<small>Lawan lebih mudah terlihat</small></span><input type="checkbox" id="sBigFar"><i></i></label>
+          </div>
+          <select id="sWeather" style="display:none"></select>
+        </div>
+        <div id="gS" class="sg hidden"><div class="tg2"><label class="tg"><span>Suara<small>Mesin, senjata, ledakan</small></span><input type="checkbox" id="sSound"><i></i></label></div></div>
+        <div id="gC" class="sg hidden"><div class="tg2">
+          <label class="tg"><span>Kendali<small>Bidik tetikus seperti War Thunder, atau keyboard</small></span><select id="sControl"><option value="mouse">Bidik tetikus</option><option value="keys">Keyboard</option><option value="touch">Layar sentuh (HP / tablet)</option></select></label>
+          <label class="tg"><span>Kepekaan tetikus</span><select id="sSens"><option value="0.6">Rendah</option><option value="1">Sedang</option><option value="1.6">Tinggi</option></select></label>
+          <label class="tg"><span>Kamera cakrawala rata<small>Kamera tidak ikut berguling, mengurangi pusing</small></span><input type="checkbox" id="sLevel"><i></i></label>
+        </div></div>
+        <div class="sfoot"><button id="sReset">Kembalikan bawaan</button><button id="sSave" class="gold">SIMPAN &amp; TUTUP</button></div>
+      </section>
     </div>
   </div>
 </div>
@@ -296,8 +332,8 @@
         <label for="modeSel">Mode</label><select id="modeSel"></select>
         <label for="eraSel">Era pesawat yang boleh dipakai</label><select id="eraSel"></select>
         <label for="timeSel">Lama permainan</label><select id="timeSel"></select>
-        <label for="wxSel">Cuaca &amp; waktu</label><select id="wxSel"></select>
-        <label for="sunSel">Arah matahari</label><select id="sunSel"></select>
+        <label for="wxSel">Cuaca</label><select id="wxSel"></select>
+        <label for="sunSel">Waktu (memengaruhi jarak lihat musuh)</label><select id="sunSel"></select>
         <div id="lvlBox"><label for="lvlSel">Tingkat bot</label><select id="lvlSel"></select></div>
         <div class="row">
           <div style="flex:1"><label for="botA">Bot Biru (0–5)</label><input id="botA" type="number" min="0" max="5" value="3"></div>
