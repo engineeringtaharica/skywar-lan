@@ -109,10 +109,12 @@ float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
   return mix(mix(gdH(i), gdH(i + vec2(1, 0)), f.x), mix(gdH(i + vec2(0, 1)), gdH(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { float gdD = distance(vWPos, cameraPosition), gdF = 1.0 - smoothstep(500.0, 3000.0, gdD);
-  float n1 = gdN(vWPos.xz * 0.4), n2 = gdN(vWPos.xz * 0.06), n3 = gdN(vWPos.xz * 2.1);
   float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
-  diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF);
+  if (gdF > 0.0 || steep > 0.0) { // derau hanya dihitung bila terlihat (dekat kamera / lereng curam)
+    float n1 = gdN(vWPos.xz * 0.4), n3 = gdF > 0.0 ? gdN(vWPos.xz * 2.1) : 0.5;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
+    diffuseColor.rgb *= mix(1.0, 0.86 + 0.16 * n1 + 0.12 * (n3 - 0.5), gdF);
+  }
   float cn = gdC > 0.01 ? gdN((vWPos.xz + vec2(gdT * 14.0, gdT * 6.0)) * 0.0009) : 0.0;
   diffuseColor.rgb *= 1.0 - smoothstep(0.62 - gdC * 0.25, 0.8 - gdC * 0.2, cn) * 0.38 * min(1.0, gdC * 2.0); }`);
   };
@@ -189,9 +191,9 @@ export function createWorld(scene) {
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) pos.setY(i, surf(x0 + size / 2 + pos.getX(i), z0 + size / 2 + pos.getZ(i)) + L.lift);
         geo.computeVertexNormals();
-        const mat = groundDetail(new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3), transparent: true }), true);
+        const mat = groundDetail(new THREE.MeshLambertMaterial({ normalMap: grains[li], normalScale: new THREE.Vector2(0.3, 0.3), polygonOffset: true, polygonOffsetFactor: -1 - li, polygonOffsetUnits: -2 - li * 2 })); // padat (bukan transparan): lapisan di bawahnya tidak ikut dihitung → jauh lebih ringan saat menghadap tanah
         const mesh = new THREE.Mesh(geo, mat); mesh.position.set(x0 + size / 2, 0, z0 + size / 2); mesh.visible = false; mesh.receiveShadow = true; mesh.renderOrder = li + 1;
-        mesh.renderOrder = -1; const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
+        mesh.renderOrder = -10 - li; const entry = { mesh, z: L.z, tx, ty }; dTiles.set(key, entry); detail.add(mesh);
         if (w.proj.synthetic) { mat.map = city.paint(x0, z0, size, 512); mesh.visible = true; w.stats.detail++; }
         else texLoader.load(tileUrl('sat', ...key.split('/')), (tex) => {
           if (token !== w.token || dTiles.get(key) !== entry) return tex.dispose();

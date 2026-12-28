@@ -55,10 +55,19 @@ export function loadGlbAsset(key, file, spec, cfg) {
           o.castShadow = true;
           o.receiveShadow = true;
           o.frustumCulled = true; // tidak digambar bila di luar pandangan kamera
-          for (const mat of [].concat(o.material || [])) {
-            mat.side = THREE.DoubleSide;
-            mat.needsUpdate = true;
-          }
+          const mats = [].concat(o.material || []).map((mat) => {
+            // kalibrasi PBR: warna sRGB, peta data linier, tidak terlalu gelap/plastik
+            for (const k of ['map', 'emissiveMap']) if (mat[k]) mat[k].colorSpace = THREE.SRGBColorSpace;
+            for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (mat[k]) mat[k].colorSpace = THREE.NoColorSpace;
+            if (mat.isMeshStandardMaterial) { mat.envMapIntensity = 1.1; if (!mat.metalnessMap) mat.metalness = Math.min(mat.metalness, 0.6); if (!mat.roughnessMap) mat.roughness = Math.max(0.35, Math.min(mat.roughness, 0.75)); }
+            if (/glass|canopy|cockpit.?glass|windshield|window|kaca|vidro|verre|cristal/i.test((mat.name || '') + ' ' + (o.name || ''))) {
+              // kaca kanopi: memantul (clearcoat + fresnel), sedikit berwarna, tembus pandang
+              const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fb8c8, metalness: 0, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.32, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+              glass.name = mat.name; return glass;
+            }
+            mat.side = THREE.DoubleSide; mat.needsUpdate = true; return mat;
+          });
+          o.material = Array.isArray(o.material) ? mats : mats[0];
         }
       });
       return outer;
@@ -302,6 +311,8 @@ export function defaultProceduralStruts(spec) {
   return out;
 }
 
+const NAV_GEO = new THREE.SphereGeometry(0.14, 8, 6);
+const NAV_MAT = { r: new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.2, 0.15) }), g: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 4, 0.5) }), w: new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5, 5) }), off: new THREE.MeshBasicMaterial({ color: 0x333333 }) };
 export function createAircraftRig(spec, protoFactory, cfg = {}) {
   const root = new THREE.Group();
   const state = {
@@ -341,6 +352,12 @@ export function createAircraftRig(spec, protoFactory, cfg = {}) {
       const near = new THREE.Group(), far = protoFactory(spec); // dari jauh: model ringan
       far.visible = false; near.add(clone); root.add(near, far);
       root.userData.setLod = (isFar) => { near.visible = !isFar; far.visible = !!isFar; };
+      { // lampu navigasi: merah di sayap kiri, hijau di kanan, kedip putih di ekor (bersinar lewat bloom)
+        const bb = new THREE.Box3().setFromObject(clone), y = (bb.min.y + bb.max.y) / 2, zc = (bb.min.z + bb.max.z) / 2;
+        const mk = (mat, x, yy, z) => { const m = new THREE.Mesh(NAV_GEO, mat); m.position.set(x, yy, z); near.add(m); return m; };
+        mk(NAV_MAT.r, bb.min.x + 0.05, y, zc); mk(NAV_MAT.g, bb.max.x - 0.05, y, zc);
+        const st = mk(NAV_MAT.w, 0, bb.max.y - 0.05, bb.max.z - 0.3); st.onBeforeRender = () => { st.material = (performance.now() % 1400) < 90 ? NAV_MAT.w : NAV_MAT.off; };
+      }
 
       // Extract native propeller & gear sub-meshes if defined for single-mesh models
       if (cfg.glb.extract) {

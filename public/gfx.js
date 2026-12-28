@@ -156,7 +156,6 @@ export function createGfx(renderer, scene, camera) {
   const buildPass = (bloomOn, cineOn) => { // susun ulang hanya bila pilihan efek berubah
     const key = `${bloomOn}${cineOn}${ultraOn && !!ultra}`; if (key === passKey) return; passKey = key;
     for (const p of [pass, ...(pass2 || []), ultra && ultra.pass]) if (p && composer.passes.includes(p)) composer.removePass(p);
-    if (ultraOn && ultra) composer.addPass(ultra.pass); // awan volumetrik + atmosfer (Ultra)
     pass = new EffectPass(camera, ...(bloomOn ? [bloomFx] : []), toneFx, ...(cineOn ? cineFx : []));
     composer.addPass(pass);
     pass2 = [...(cineOn ? [new EffectPass(camera, aberr)] : []), new EffectPass(camera, new SMAAEffect())]; for (const p of pass2) composer.addPass(p); // efek konvolusi (SMAA, getaran lensa) tidak boleh digabung: pass sendiri
@@ -179,8 +178,8 @@ export function createGfx(renderer, scene, camera) {
     window.SKYWAR_NIGHT = wx.night || (window.SKYWAR_TOD === 'sore' ? 0.5 : 0); for (const m of window.SKYWAR_GLOW || []) m.emissiveIntensity = window.SKYWAR_NIGHT; // jendela menyala
     sky.visible = !wx.night; scene.background = wx.night ? new THREE.Color(0x0b1220) : null; // langit malam gelap
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
-    ultraOn = !g.lite && set.quality === 'ultra'; clouds.visible = clouds.visible && !(ultraOn && ultra);
-    if (ultraOn && !ultra && !ultraLoading) { ultraLoading = true; import('./ultra.js').then((m) => { try { ultra = m.createUltra(renderer, camera); passKey = ''; clouds.visible = false; ultra.water = m.createWater(scene, waterNormal(), !!scene.fog); } catch (e) { console.warn('[ultra] gagal dimuat:', e); } }).catch((e) => console.warn('[ultra]', e)); }
+    ultraOn = !g.lite && set.quality === 'ultra'; 
+    if (ultraOn && !ultra && !ultraLoading) { ultraLoading = true; import('./ultra.js').then((m) => { try { ultra = { water: m.createWater(scene, waterNormal(), !!scene.fog) }; passKey = ''; /* awan takram dilepas: terlalu gelap & berat */ } catch (e) { console.warn('[ultra] gagal dimuat:', e); } }).catch((e) => console.warn('[ultra]', e)); }
     g.trees = q.trees || 0; ao.enabled = !g.lite && (set.quality === 'tinggi' || set.quality === 'ultra'); bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
     sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, window.SKYWAR_TOD === 'sore' ? -1.2 : window.SKYWAR_TOD === 'pagi' ? 1.6 : 2.2); // arah matahari dari pengaturan sesi
@@ -194,7 +193,7 @@ export function createGfx(renderer, scene, camera) {
     const shown = set.clouds ? Math.round(70 * wx.clouds * q.clouds) : 0;
     for (const sp of clouds.children) sp.visible = sp.userData.i < shown;
     rain.visible = !!wx.rain;
-    const sh = !!set.shadows && !!window.SKYWAR_HEAVY; // pantulan lensa hanya Tinggi/Ultra
+    const sh = !!set.shadows && !g.lite;
     if (renderer.shadowMap.enabled !== sh || sun.shadow.mapSize.x !== q.shadow) {
       renderer.shadowMap.enabled = sh; sun.castShadow = sh;
       sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -205,7 +204,7 @@ export function createGfx(renderer, scene, camera) {
   // focus = posisi pesawat sendiri (pusat bayangan), vel = kecepatan kamera (untuk arah garis hujan)
   g.update = (dt, focus, vel) => {
     if (window.SKYWAR_CLOUDU) { window.SKYWAR_CLOUDU.t.value += dt; window.SKYWAR_CLOUDU.amt.value = g.weather.night ? 0 : g.weather.clouds * (g.set && g.set.clouds === false ? 0 : 1); }
-    sky.position.copy(camera.position); sunObj.position.copy(camera.position).addScaledVector(sunDir, 20000); flare.visible = sunDir.y > -0.02 && !(g.weather.rain || g.weather.clouds > 0.9 || g.weather.night) && !g.lite;
+    sky.position.copy(camera.position); sunObj.position.copy(camera.position).addScaledVector(sunDir, 20000); flare.visible = sunDir.y > -0.02 && !(g.weather.rain || g.weather.clouds > 0.9 || g.weather.night) && !!window.SKYWAR_HEAVY; // pantulan lensa hanya Tinggi/Ultra
     seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025; seaT.value += dt; if (window.SKYWAR_MAPBOX) sea.material.uniforms.seaBox.value.fromArray(window.SKYWAR_MAPBOX); seaSun.value.copy(sunDir); if (scene.fog) seaSky.value.copy(scene.fog.color); seaSunI.value = g.weather.sun / 6.5;
     clouds.position.set(0, 0, 0);
     if (renderer.shadowMap.enabled) {
@@ -224,6 +223,6 @@ export function createGfx(renderer, scene, camera) {
       p.needsUpdate = true;
     }
   };
-  g.render = (dt = 0.016) => { if (ultra) { const on = ultraOn; if (on) { ultra.update(sunDir); clouds.visible = false; ultra.water.update(dt, sunDir, camera); } ultra.water.mesh.visible = on; sea.visible = !on; } if (g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled || (ultraOn && ultra))) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
+  g.render = (dt = 0.016) => { if (ultra) { const on = ultraOn; if (on) ultra.water.update(dt, sunDir, camera); ultra.water.mesh.visible = on; sea.visible = !on; } if (g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
   return g;
 }

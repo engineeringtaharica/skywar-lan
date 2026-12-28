@@ -264,7 +264,7 @@ const onMsg = {
     const f = air.get(m.f), v = air.get(m.v); if (!f || (!v && !m.tp)) return;
     const from = f.mesh.userData.mouth.clone().applyQuaternion(f.mesh.quaternion).add(f.mesh.position), to = v ? v.mesh.position : new V3(m.tp[0], Math.max(m.tp[1], world.height(m.tp[0], m.tp[2]) + 20), m.tp[2]);
     if (m.k) for (let i = 1; i <= 7; i++) setTimeout(() => explode(from.clone().lerp(to, i / 7), 10 + i * 7), i * 45);
-    else { explode(from, 9); explode(to.clone().add(new V3((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 50, (Math.random() - 0.5) * 70)), 20); }
+    else { explode(from, 9); const p = to.clone().add(new V3((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 50, (Math.random() - 0.5) * 70)); fireFx.add(p, fxT, 2); for (let i = 0; i < 10; i++) darkFx.add(p, fxT - Math.random() * 0.3, 9); } // ledakan flak: kilat singkat + gumpalan asap hitam
   },
   end(m) { // pertandingan selesai: semua kembali ke menu dan melihat tabel statistik
     $('respawn').classList.add('hidden'); kc = null;
