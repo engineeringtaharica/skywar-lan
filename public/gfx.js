@@ -194,7 +194,7 @@ export function createGfx(renderer, scene, camera) {
     const shown = set.clouds ? Math.round(70 * wx.clouds * q.clouds) : 0;
     for (const sp of clouds.children) sp.visible = sp.userData.i < shown;
     rain.visible = !!wx.rain;
-    const sh = !!set.shadows && !g.lite;
+    const sh = !!set.shadows && !!window.SKYWAR_HEAVY; // pantulan lensa hanya Tinggi/Ultra
     if (renderer.shadowMap.enabled !== sh || sun.shadow.mapSize.x !== q.shadow) {
       renderer.shadowMap.enabled = sh; sun.castShadow = sh;
       sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
@@ -209,7 +209,7 @@ export function createGfx(renderer, scene, camera) {
     seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025; seaT.value += dt; if (window.SKYWAR_MAPBOX) sea.material.uniforms.seaBox.value.fromArray(window.SKYWAR_MAPBOX); seaSun.value.copy(sunDir); if (scene.fog) seaSky.value.copy(scene.fog.color); seaSunI.value = g.weather.sun / 6.5;
     clouds.position.set(0, 0, 0);
     if (renderer.shadowMap.enabled) {
-      const hv = window.SKYWAR_HEAVY, d = Math.max(hv ? 650 : 380, Math.min(hv ? 1500 : 800, camera.position.distanceTo(focus) * 2.2)), c = sun.shadow.camera; // bayangan gedung terlihat lebih jauh
+      const hv = window.SKYWAR_HEAVY, d = Math.max(hv ? 260 : 160, Math.min(hv ? 700 : 400, camera.position.distanceTo(focus) * 2.2)), c = sun.shadow.camera; // kotak bayangan rapat di sekitar pemain (lebih besar = jauh lebih berat)
       if (c.right !== d) { c.left = -d; c.right = d; c.top = d; c.bottom = -d; c.updateProjectionMatrix(); }
       sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunDir, 2000);
     } else { sun.target.position.set(0, 0, 0); sun.position.copy(sunDir); }

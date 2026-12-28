@@ -113,7 +113,7 @@ float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
   float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
   diffuseColor.rgb *= mix(1.0, 0.84 + 0.16 * n1 + 0.12 * (n3 - 0.5) + 0.1 * (n2 - 0.5), gdF);
-  vec2 cp = (vWPos.xz + vec2(gdT * 14.0, gdT * 6.0)) * 0.0009; float cn = gdN(cp) * 0.65 + gdN(cp * 2.3) * 0.35;
+  float cn = gdC > 0.01 ? gdN((vWPos.xz + vec2(gdT * 14.0, gdT * 6.0)) * 0.0009) : 0.0;
   diffuseColor.rgb *= 1.0 - smoothstep(0.62 - gdC * 0.25, 0.8 - gdC * 0.2, cn) * 0.38 * min(1.0, gdC * 2.0); }`);
   };
   return m;

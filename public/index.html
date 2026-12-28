@@ -146,7 +146,7 @@
   .xbtn:hover { background: #e9c46a; color: #1a1000; }
   #pause .card, #joinPanel { position: relative; }
   #pause.setmode .card { width: min(1140px, 96vw) !important; max-height: 92vh; padding: 0 !important; display: flex; overflow: hidden; background: #08111bf2 !important; }
-  #pause.setmode .card > h1, #pause.setmode .card > .sub, #pause.setmode .tabs { display: none; }
+  #pause.setmode .card > h1, #pause.setmode .card > .sub { display: none; } #pause.setmode .tabs { position: absolute; top: 14px; right: 60px; z-index: 2; margin: 0; } #pause.setmode .card { flex-direction: column; } #pause.setmode #pSet { flex: 1; min-height: 0; } #pause.setmode .smain { padding-top: 56px; }
   #pause.setmode #pSet { display: flex; width: 100%; } #pSet.hidden { display: none !important; }
   .sside { width: 230px; flex: none; background: #050b12; padding: 22px 0; display: flex; flex-direction: column; } .sside h4 { color: #e9c46a; letter-spacing: 4px; margin: 0 22px 18px; font-size: 13px; }
   .sside button { text-align: left; background: none; border: 0; color: #c9d6e6; font: 700 17px system-ui, sans-serif; padding: 13px 22px; cursor: pointer; border-left: 3px solid transparent; } .sside button.on { background: #ffffff0d; color: #fff; border-left-color: #e9c46a; }

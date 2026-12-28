@@ -386,11 +386,12 @@ function buildMenu() {
   refreshMenu();
 }
 function showTab(id) {
+  $('pause').classList.toggle('setmode', id === 'pSet'); // pengaturan selalu tampil lebar (tab kiri + kartu preset)
   for (const t of ['pMain', 'pHelp', 'pSet']) $(t).classList.toggle('hidden', t !== id);
   document.querySelectorAll('#pause .tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
 }
 function setPaused(on, tab = 'pMain') {
-  paused = on; $('pause').classList.toggle('hidden', !on); $('pause').classList.toggle('setmode', on && tab === 'pSet');
+  paused = on; $('pause').classList.toggle('hidden', !on);
   const inGame = me.role !== 'menu';
   $('pQuit').classList.toggle('hidden', !inGame); $('pauseNote').classList.toggle('hidden', !inGame);
   if (on) { showTab(tab); for (const k in keys) keys[k] = false; look.drag = false; aim.fire = aim.zoom = aim.free = false; if (locked()) document.exitPointerLock(); }
@@ -1477,7 +1478,7 @@ function frame(now) {
       camPos.copy(pose.p).add(_off.set(0, d * 0.17, d).applyQuaternion(camQ));
       camera.position.copy(camPos);
     }
-    const fov = aim.zoom ? 28 : 65;
+    const fov = aim.zoom ? 28 : 65 + Math.max(0, Math.min(10, ((sim.on ? sim.speed : 0) - 150) / 30)); // FOV melebar saat menukik/kecepatan tinggi
     if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
     const gh = world.height(camera.position.x, camera.position.z) + 2; if (camera.position.y < gh) camera.position.y = gh;
     focus.copy(pose.p);
