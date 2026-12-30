@@ -324,7 +324,7 @@ export function createWorld(scene) {
     });
   }
   function addBuildings(list) {
-    const B = {}; // gedung dikelompokkan per jenis dan per petak 1,5 km: petak di luar pandangan kamera tidak digambar
+    const B = {}; // gedung dikelompokkan per jenis dan per petak 2,5 km (lebih sedikit langkah gambar): petak di luar pandangan kamera tidak digambar
     const ROOF = [[0.66, 0.36, 0.27], [0.58, 0.31, 0.24], [0.62, 0.6, 0.57], [0.5, 0.5, 0.5], [0.72, 0.42, 0.3]]; // genteng tanah liat dan beton
     list.forEach((b, idx) => {
       const meta = typeof b[1] === 'string' ? b[1].split('|') : [], off = meta.length ? 2 : 1; // data baru: [tinggi, "jenis|atap|dinding|atap", titik...]
@@ -334,7 +334,7 @@ export function createWorld(scene) {
       let pts = [], cx = 0, cz = 0;
       for (let i = 0; i < n; i++) { pts.push(new THREE.Vector2(b[off + i * 2], b[off + 1 + i * 2])); cx += pts[i].x / n; cz += pts[i].y / n; }
       if (THREE.ShapeUtils.isClockWise(pts)) pts = pts.reverse();
-      const area = Math.abs(THREE.ShapeUtils.area(pts)), hgt = b[0], cls = hgt > 60 ? 2 : hgt > 14 ? 1 : 0, bk = cls * 10000 + (Math.floor(cz / 1500) + 50) * 100 + Math.floor(cx / 1500) + 50, o = B[bk] || (B[bk] = { pos: [], col: [], uv: [] });
+      const area = Math.abs(THREE.ShapeUtils.area(pts)), hgt = b[0], cls = hgt > 60 ? 2 : hgt > 14 ? 1 : 0, bk = cls * 10000 + (Math.floor(cz / 2500) + 50) * 100 + Math.floor(cx / 2500) + 50, o = B[bk] || (B[bk] = { pos: [], col: [], uv: [] });
       const push = (x, y, z, c, s, u, v) => { o.pos.push(x, y, z); o.col.push(c[0] * s, c[1] * s, c[2] * s); o.uv.push(u, v); };
       const base = w.height(cx, cz) - 2, top = base + 2 + hgt, v0 = o.pos.length / 3;
       const rnd = (Math.abs(cx * 7.3 + cz * 3.1) % 100) / 100, shade = 0.7 + rnd * 0.3;
@@ -357,6 +357,15 @@ export function createWorld(scene) {
         for (let i = 0; i < 4; i++) for (let j = 0; j < SEG; j++) {
           const a = ring(i, j), bq = ring(i, j + 1), c = ring(i + 1, j + 1), d = ring(i + 1, j);
           for (const v of [a, c, bq, a, d, c]) push(v[0], v[1], v[2], roof, shade * 1.4, 0.01, 0.01);
+        }
+      }
+      if (!pitched && roofShape !== 'd' && kind !== 'r' && hgt > 18 && area > 300) { // peralatan atap: unit AC / tangki air / ruang lift
+        const k = Math.sqrt(area) * 0.12, cnt = 1 + Math.floor(rnd * 3);
+        for (let u = 0; u < cnt; u++) {
+          const bx = cx + (((rnd * 97 + u * 31) % 1) - 0.5) * k * 2, bz = cz + (((rnd * 53 + u * 17) % 1) - 0.5) * k * 2, hx = 1.5 + ((rnd * 7 + u) % 1) * k * 0.4, hz = 1.5 + ((rnd * 11 + u) % 1) * k * 0.3, hy = 1.8 + ((u + rnd) % 1) * 2.5, c = [0.72, 0.73, 0.72];
+          const X = [bx - hx, bx + hx], Z = [bz - hz, bz + hz], y0 = top, y1 = top + hy;
+          const f = (p) => push(p[0], p[1], p[2], c, shade * 1.1, 0.01, 0.01);
+          for (const [a1, b1, c1, d1] of [[[X[0], y1, Z[0]], [X[0], y1, Z[1]], [X[1], y1, Z[1]], [X[1], y1, Z[0]]], [[X[0], y0, Z[1]], [X[1], y0, Z[1]], [X[1], y1, Z[1]], [X[0], y1, Z[1]]], [[X[1], y0, Z[0]], [X[0], y0, Z[0]], [X[0], y1, Z[0]], [X[1], y1, Z[0]]], [[X[1], y0, Z[1]], [X[1], y0, Z[0]], [X[1], y1, Z[0]], [X[1], y1, Z[1]]], [[X[0], y0, Z[0]], [X[0], y0, Z[1]], [X[0], y1, Z[1]], [X[0], y1, Z[0]]]]) { f(a1); f(b1); f(c1); f(a1); f(c1); f(d1); }
         }
       }
       const bay = cls === 2 ? 3.2 : cls === 1 ? 5 : 4.2, floor = cls === 2 ? 3.6 : 3.4;

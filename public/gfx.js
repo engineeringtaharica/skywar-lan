@@ -186,7 +186,7 @@ export function createGfx(renderer, scene, camera) {
     for (const s of [sky, envSky]) { const u = s.material.uniforms; u.turbidity.value = wx.turb; u.rayleigh.value = wx.ray; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8; u.sunPosition.value.copy(sunDir); }
     renderer.toneMappingExposure = wx.exp;
     sun.intensity = wx.sun; sun.color.set(wx.elev < 10 ? 0xffb070 : 0xfff4e0); hemi.intensity = wx.amb;
-    scene.fog.color.set(wx.fog); scene.fog.far = Math.min(wx.far, q.far || Infinity); scene.fog.near = scene.fog.far * 0.06;
+    scene.fog.color.set(wx.fog); scene.fog.far = g.fogFar = Math.min(wx.far, q.far || Infinity); scene.fog.near = scene.fog.far * 0.06;
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene); scene.environment = envRT.texture; scene.environmentIntensity = 0.6;
     cloudMat.color.set(wx.cloud);
@@ -204,6 +204,11 @@ export function createGfx(renderer, scene, camera) {
   // focus = posisi pesawat sendiri (pusat bayangan), vel = kecepatan kamera (untuk arah garis hujan)
   g.update = (dt, focus, vel) => {
     if (window.SKYWAR_CLOUDU) { window.SKYWAR_CLOUDU.t.value += dt; window.SKYWAR_CLOUDU.amt.value = g.weather.night ? 0 : g.weather.clouds * (g.set && g.set.clouds === false ? 0 : 1); }
+    if (g.fogFar && g.weather) { // kabut & cahaya pantul mengikuti ketinggian: makin tinggi udara makin jernih, pantulan tanah makin lemah
+      const alt = Math.max(0, camera.position.y), k = Math.min(1, alt / 4000);
+      scene.fog.far = g.fogFar * (1 + k * 0.8); scene.fog.near = scene.fog.far * (0.06 + k * 0.08);
+      hemi.intensity = g.weather.amb * (1 + k * 0.15); hemi.groundColor.setRGB(0.35 - k * 0.12, 0.34 - k * 0.1, 0.28 - k * 0.06);
+    }
     sky.position.copy(camera.position); sunObj.position.copy(camera.position).addScaledVector(sunDir, 20000); flare.visible = sunDir.y > -0.02 && !(g.weather.rain || g.weather.clouds > 0.9 || g.weather.night) && !!window.SKYWAR_HEAVY; // pantulan lensa hanya Tinggi/Ultra
     seaN.offset.x += dt * 0.004; seaN.offset.y += dt * 0.0025; seaT.value += dt; if (window.SKYWAR_MAPBOX) sea.material.uniforms.seaBox.value.fromArray(window.SKYWAR_MAPBOX); seaSun.value.copy(sunDir); if (scene.fog) seaSky.value.copy(scene.fog.color); seaSunI.value = g.weather.sun / 6.5;
     clouds.position.set(0, 0, 0);

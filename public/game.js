@@ -925,6 +925,8 @@ const contrailFx = makePuffs(2400, 0xf4f6fa, 5, 14, 0, 0.35, 0.35); // jejak kon
 const fireFx = makePuffs(900, HOT(3.2, 1.5, 0.45), 10, 1.1, 8, 2.4, 0.9, true); // bola api ledakan
 const darkFx = makePuffs(1200, 0x3b3733, 18, 7, 7, 0.8, 0.65); // asap hitam ledakan
 let fxT = 0;
+const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); m.visible = false; scene.add(m); return m; })();
 let hfN = 0, hfT = performance.now(); const fpsEl = document.createElement('div'); fpsEl.id = 'fpsHud'; document.body.appendChild(fpsEl); renderer.info.autoReset = false;
 function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
 const FL_MAX = 120, flares = [];
@@ -1329,6 +1331,12 @@ function drawHUD(dt, tsec) {
     const s = toScreen(_a), t0 = toScreen(o.mesh.position);
     if (s) { g2.strokeStyle = '#ffe14a'; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(s[0], s[1], 7, 0, 7); if (t0) { g2.moveTo(t0[0], t0[1]); g2.lineTo(s[0], s[1]); } g2.stroke(); g2.lineWidth = 1; }
   }
+  { // garis kecepatan di tepi layar saat menukik / sangat cepat
+    const sp = sim.on ? sim.speed : 0, k = Math.max(0, Math.min(1, (sp - 170) / 110));
+    if (k > 0 && !cockpit) { g2.strokeStyle = `rgba(255,255,255,${0.16 * k})`; g2.lineWidth = 1.5; g2.beginPath(); const R = Math.hypot(W, H) / 2;
+      for (let i = 0; i < 26; i++) { const a = (i * 2.399 + tsec * 0.7 * ((i % 3) + 1)) % 6.283, r0 = R * (0.62 + ((i * 37 + tsec * 900) % 100) / 400), r1 = r0 + 40 + 90 * k; line(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); }
+      g2.stroke(); g2.lineWidth = 1; }
+  }
   if (killMark > 0) { killMark -= dt; const k = 14 + (0.9 - killMark) * 30; g2.strokeStyle = `rgba(255,60,50,${Math.min(1, killMark * 2)})`; g2.lineWidth = 4; g2.beginPath(); line(cx - k, cy - k, cx + k, cy + k); line(cx + k, cy - k, cx - k, cy + k); g2.stroke(); g2.lineWidth = 1; }
   if (hitMark > 0) { hitMark -= dt; g2.strokeStyle = '#fff'; g2.lineWidth = 2; g2.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) line(cx + a * 8, cy + b * 8, cx + a * 18, cy + b * 18); g2.stroke(); g2.lineWidth = 1; }
   if (hurt > 0) { hurt -= dt; g2.fillStyle = `rgba(255,30,20,${hurt * 0.5})`; g2.fillRect(0, 0, W, H); }
@@ -1454,7 +1462,7 @@ function frame(now) {
     o.mesh.scale.setScalar(mine || !settings.bigFar || o.d.bt === 3 ? 1 : clamp(o.mesh.position.distanceTo(camera.position) / 450, 1, 6)); // hanya pesawat yang diperbesar dari jauh; dinosaurus & meriam tetap ukuran asli
     if (o.mesh.userData.mixer && o.mesh.visible) o.mesh.userData.mixer.update(dt * (o.d.s > 0 || !ALL[o.plane].walk ? 1 : 0.3)); // animasi dinosaurus
     const th = mine && ctrl ? sim.thr : o.d.th / 100;
-    if (o.mesh.userData.setLod) o.mesh.userData.setLod(id !== me.air && o.mesh.position.distanceToSquared(camera.position) > (aim.zoom ? 9e6 : 1.7e6)); // jauh: model ringan
+    if (o.mesh.userData.setLod) o.mesh.userData.setLod(id !== me.air && o.mesh.position.distanceToSquared(camera.position) > (aim.zoom ? 9e6 : 6.4e5)); // jauh: model ringan
     if (o.mesh.userData.animate) o.mesh.userData.animate(dt, { throttle: th, gearDown: !!(mine && ctrl ? sim.gear : o.d.gr) }); // baling-baling, afterburner, roda (lihat planes/_base.js)
   }
   recordKc(now);
@@ -1520,6 +1528,10 @@ function frame(now) {
   $('touch').classList.toggle('hidden', !(touchOn() && !menuOpen && me.role !== 'menu')); if (touchOn()) $('tThrFill').style.height = (sim.on ? sim.thr : touch.thr) * 100 + '%';
   fpsN++; fpsT += dt; if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsN = fpsT = 0; if (!menuOpen && !paused) { if (fps < 45 && gfx.dyn > 0.5) gfx.setDyn(gfx.dyn - 0.1); else if (fps > 58 && gfx.dyn < 1) gfx.setDyn(gfx.dyn + 0.05); } } // resolusi otomatis
   gfx.update(dt, focus, camVel);
+  if (sim.on && !me.dead) { // bayangan kontak lembut di bawah pesawat saat terbang rendah / mendarat
+    const gy = world.height(sim.p.x, sim.p.z), agl = sim.p.y - gy; blob.visible = agl < 80;
+    if (blob.visible) { blob.position.set(sim.p.x, gy + 0.25, sim.p.z); const vs = (PLANES[selPlane] || {}).vis || {}, s = (vs.span || vs.len || 11) * (1 + agl / 60); blob.scale.set(s, s, 1); blob.material.opacity = 0.5 * (1 - agl / 80); }
+  } else blob.visible = false;
   renderer.info.reset(); gfx.render();
   { // penghitung FPS di pojok kanan bawah (+ jumlah langkah gambar & segitiga untuk diagnosa)
     const nowF = performance.now(); hfN++; if (nowF - hfT > 500) { const f = Math.round(hfN * 1000 / (nowF - hfT)); hfN = 0; hfT = nowF; const i = renderer.info.render;
