@@ -18,9 +18,9 @@ export const WEATHER = {
 export const QUALITY = {
   hemat: { name: 'Hemat (HP / PC lama)', px: 0.6, shadow: 1024, clouds: 0, detail: [0, 0], lite: 1, far: 16000, trees: 0 }, // resolusi 60%, tanpa bayangan/efek/model 3D berat
   rendah: { name: 'Rendah', px: 0.85, shadow: 1024, clouds: 0.25, detail: [0, 0], trees: 2500 },
-  sedang: { name: 'Sedang', px: 1.25, shadow: 2048, clouds: 0.55, detail: [2, 0], trees: 7000 },
-  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [3, 2], trees: 14000 },
-  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [4, 3], trees: 24000 },
+  sedang: { name: 'Sedang', px: 1.25, shadow: 2048, clouds: 0.55, detail: [1, 0], trees: 7000 },
+  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [2, 1], trees: 14000 },
+  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [2, 1], trees: 24000 },
 };
 // Sentuhan akhir sinematik: kontras, saturasi, dan vinyet
 const GradeShader = {

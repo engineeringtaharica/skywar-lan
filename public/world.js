@@ -154,7 +154,10 @@ export function createWorld(scene) {
   const w = { bases: [], half: 15000, limit: ARENA, labels: [], fires: [], grid: null, G: 0, ox: 0, oz: 0, tile: 1, token: 0, stats: null };
   let structs = new Map(), cells = new Map(), blds = [];
   const detail = new THREE.Group(); scene.add(detail);
-  const dTiles = new Map(), grain = grainNormal(), texLoader = new THREE.TextureLoader();
+  const dTiles = new Map(), grain = grainNormal(), texLoader = typeof createImageBitmap === 'function' ? (() => { // gambar didekode di luar alur utama: tidak tersendat saat ubin baru datang
+    const bl = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY' }); bl.setCrossOrigin('anonymous');
+    return { load: (url, ok, _p, err) => bl.load(url, (bmp) => { const t = new THREE.Texture(bmp); t.flipY = false; t.needsUpdate = true; ok(t); }, undefined, err) };
+  })() : new THREE.TextureLoader();
   let dAcc = 9, grains = [];
   w.detail = [3, 2]; // radius (dalam petak) tiap lapisan; 0 = mati
 
@@ -170,10 +173,11 @@ export function createWorld(scene) {
   const surf = w.height;
   w.height = (x, z) => Math.max(0, surf(x, z)); // permukaan untuk fisika: laut = 0
 
+  const spirals = []; function spiral(r) { if (!spirals[r]) { const a = []; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) a.push([x, y]); spirals[r] = a.sort((p, q) => p[0] ** 2 + p[1] ** 2 - q[0] ** 2 - q[1] ** 2); } return spirals[r]; } // ubin terdekat dimuat dulu
   function dropDetail(key) { const t = dTiles.get(key); detail.remove(t.mesh); t.mesh.geometry.dispose(); if (t.mesh.material.map) t.mesh.material.map.dispose(); t.mesh.material.dispose(); dTiles.delete(key); }
   w.updateDetail = (dt, cam) => {
     dAcc += dt; if (!w.grid || dAcc < 0.35) return; dAcc = 0;
-    const token = w.token, keep = [];
+    const token = w.token, keep = []; let budget = 3; // maks. 3 ubin baru per 0,35 dtk: tidak ada lonjakan unggah tekstur saat menukik
     LEVELS.forEach((L, li) => {
       const ring = w.detail[li] | 0;
       if (!ring || (L.maxAgl && cam.y - w.height(cam.x, cam.z) > L.maxAgl)) return;
@@ -182,9 +186,10 @@ export function createWorld(scene) {
       const cx = Math.floor(cam.x / size + fx), cy = Math.floor(cam.z / size + fy);
       keep.push({ z: L.z, cx, cy, r: ring + 1 });
       if (!grains[li]) { grains[li] = grain.clone(); grains[li].repeat.set(size / 7, size / 7); grains[li].needsUpdate = true; } // butiran ±7 m
-      for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+      for (const [dx, dy] of spiral(ring)) {
         const tx = cx + dx, ty = cy + dy, key = `${L.z}/${((tx % n) + n) % n}/${ty}`;
         if (ty < 0 || ty >= n || dTiles.has(key)) continue;
+        if (budget-- <= 0) continue;
         const x0 = (tx - fx) * size, z0 = (ty - fy) * size;
         if (x0 < w.ox || z0 < w.oz || x0 + size > w.ox + w.half * 2 || z0 + size > w.oz + w.half * 2) continue;
         const geo = new THREE.PlaneGeometry(size, size, L.seg, L.seg); geo.rotateX(-Math.PI / 2);

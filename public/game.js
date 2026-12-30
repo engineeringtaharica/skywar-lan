@@ -925,6 +925,7 @@ const contrailFx = makePuffs(2400, 0xf4f6fa, 5, 14, 0, 0.35, 0.35); // jejak kon
 const fireFx = makePuffs(900, HOT(3.2, 1.5, 0.45), 10, 1.1, 8, 2.4, 0.9, true); // bola api ledakan
 const darkFx = makePuffs(1200, 0x3b3733, 18, 7, 7, 0.8, 0.65); // asap hitam ledakan
 let fxT = 0;
+let hfN = 0, hfT = performance.now(); const fpsEl = document.createElement('div'); fpsEl.id = 'fpsHud'; document.body.appendChild(fpsEl); renderer.info.autoReset = false;
 function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
 const FL_MAX = 120, flares = [];
 const flGeo = new THREE.BufferGeometry(); flGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FL_MAX * 3), 3));
@@ -1519,7 +1520,11 @@ function frame(now) {
   $('touch').classList.toggle('hidden', !(touchOn() && !menuOpen && me.role !== 'menu')); if (touchOn()) $('tThrFill').style.height = (sim.on ? sim.thr : touch.thr) * 100 + '%';
   fpsN++; fpsT += dt; if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsN = fpsT = 0; if (!menuOpen && !paused) { if (fps < 45 && gfx.dyn > 0.5) gfx.setDyn(gfx.dyn - 0.1); else if (fps > 58 && gfx.dyn < 1) gfx.setDyn(gfx.dyn + 0.05); } } // resolusi otomatis
   gfx.update(dt, focus, camVel);
-  gfx.render();
+  renderer.info.reset(); gfx.render();
+  { // penghitung FPS di pojok kanan bawah (+ jumlah langkah gambar & segitiga untuk diagnosa)
+    const nowF = performance.now(); hfN++; if (nowF - hfT > 500) { const f = Math.round(hfN * 1000 / (nowF - hfT)); hfN = 0; hfT = nowF; const i = renderer.info.render;
+      fpsEl.textContent = `${f} FPS · ${i.calls} gambar · ${(i.triangles / 1e6).toFixed(2)} jt segitiga`; fpsEl.style.color = f >= 45 ? '#6ee7a0' : f >= 25 ? '#f6c453' : '#ff6b5e'; }
+  }
   drawHUD(dt, tsec);
 }
 

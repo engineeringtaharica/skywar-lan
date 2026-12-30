@@ -139,6 +139,8 @@
   #joinPanel label { display: block; font-weight: 800; letter-spacing: 3px; color: #c9d6e6; margin-bottom: 8px; }
   #joinPanel .back { background: none; border: 0; color: #e9c46a; font-weight: 800; letter-spacing: 2px; padding: 0 0 14px; cursor: pointer; }
   #pause { z-index: 9 !important; }
+  #fpsHud { position: fixed; right: 10px; bottom: 22px; font: 600 12px ui-monospace, monospace; background: #0008; padding: 3px 8px; border-radius: 4px; z-index: 3; pointer-events: none; }
+  body:has(#lobby:not(.hidden)) #fpsHud { display: none; }
   * { scrollbar-width: thin; scrollbar-color: #c9a22777 transparent; }
   ::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: #c9a22766; border-radius: 3px; } ::-webkit-scrollbar-thumb:hover { background: #e9c46a; } ::-webkit-scrollbar-button { display: none; }
   #planes { scrollbar-width: none; } #planes::-webkit-scrollbar { display: none; }
