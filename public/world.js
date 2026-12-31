@@ -394,7 +394,7 @@ export function createWorld(scene) {
         (window.SKYWAR_GLOW = window.SKYWAR_GLOW || []).push(mats[cls]);
         if (window.SKYWAR_NIGHT) mats[cls].emissiveIntensity = window.SKYWAR_NIGHT;
       }
-      const m = new THREE.Mesh(geo, mats[cls]); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mats[cls]); geo.computeBoundingSphere(); m.userData.bld = true;
       m.castShadow = !!window.SKYWAR_HEAVY; m.receiveShadow = true;
       group.add(m);
       return { geo, pos0: Float32Array.from(o.pos), col0: Float32Array.from(o.col) };
@@ -550,6 +550,13 @@ export function createWorld(scene) {
     if (token === w.token) progress(ok ? '' : 'Bangunan tidak tersedia (sumber OpenStreetMap tidak dapat dihubungi).', true);
   };
   // Permukaan padat (tanah, gedung) untuk raycast cepat three-mesh-bvh; pohon & air tidak ikut
+  let treeCull = 0; const _tc = new THREE.Vector3();
+  w.cullTrees = (cam) => { // pohon lebih dari 3 km tidak digambar (terlalu kecil untuk terlihat, tapi tetap mahal)
+    if (++treeCull % 15) return;
+    group.traverse((o) => { if (o.isInstancedMesh && o.boundingSphere && !o.userData.off) { _tc.copy(o.boundingSphere.center); o.visible = _tc.distanceTo(cam) - o.boundingSphere.radius < 3000; } });
+  };
+  w.toggleBuildings = () => { let on; group.traverse((o) => { if (o.userData.bld) { o.visible = on = on ?? !o.visible; } }); return !!on; };
+  w.toggleTrees = () => { let on; group.traverse((o) => { if (o.isInstancedMesh) { on = on ?? !!o.userData.off; o.userData.off = !on; o.visible = on; } }); return !!on; };
   w.solids = () => { const out = []; let built = 0; group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position) { if (!o.geometry.boundsTree && o.geometry.computeBoundsTree) { if (built++ > 0) return; o.geometry.computeBoundsTree(); } out.push(o); } }); return out; }; // BVH dibangun satu per panggilan: tidak ada jeda panjang
   return w;
 }

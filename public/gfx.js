@@ -18,9 +18,9 @@ export const WEATHER = {
 export const QUALITY = {
   hemat: { name: 'Hemat (HP / PC lama)', px: 0.6, shadow: 1024, clouds: 0, detail: [0, 0], lite: 1, far: 16000, trees: 0 }, // resolusi 60%, tanpa bayangan/efek/model 3D berat
   rendah: { name: 'Rendah', px: 0.85, shadow: 1024, clouds: 0.25, detail: [0, 0], trees: 2500 },
-  sedang: { name: 'Sedang', px: 1.25, shadow: 2048, clouds: 0.55, detail: [1, 0], trees: 7000 },
-  tinggi: { name: 'Tinggi (HD)', px: 2, shadow: 4096, clouds: 1, detail: [2, 1], trees: 14000 },
-  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 3, shadow: 4096, clouds: 1, detail: [2, 1], trees: 24000 },
+  sedang: { name: 'Sedang', px: 1.25, shadow: 2048, clouds: 0.55, detail: [1, 0], trees: 4000 },
+  tinggi: { name: 'Tinggi (HD)', px: 1.5, shadow: 2048, clouds: 1, detail: [2, 1], trees: 8000 },
+  ultra: { name: 'Ultra (HD, kartu grafis kuat)', px: 2, shadow: 2048, clouds: 1, detail: [2, 1], trees: 12000 },
 };
 // Sentuhan akhir sinematik: kontras, saturasi, dan vinyet
 const GradeShader = {
@@ -63,7 +63,7 @@ function cloudTexture() {
 
 export function createGfx(renderer, scene, camera) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // PCF biasa: jauh lebih murah dari PCFSoft, hasil hampir sama
   const sky = new Sky(); sky.scale.setScalar(380000); scene.add(sky);
   // matahari terlihat: cakram bercahaya + pantulan lensa (berkas sinar) yang hilang bila tertutup gedung/pesawat
   const glowTex = (inner, outer, rays) => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), gr = x.createRadialGradient(128, 128, 0, 128, 128, 128);
@@ -163,6 +163,9 @@ export function createGfx(renderer, scene, camera) {
   const g = { sunDir, weather: WEATHER.cerah, set: null, flash: 1 };
   let W = 1, H = 1;
   // turunkan grafis otomatis bila kartu grafis tidak sanggup (dipanggil game saat FPS tetap rendah walau resolusi sudah minimum)
+  g.postOff = false;
+  g.togglePost = () => { g.postOff = !g.postOff; return !g.postOff; };
+  g.toggleShadows = () => { const on = !sun.castShadow; sun.castShadow = on; renderer.shadowMap.enabled = on; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); return on; };
   g.degradeStep = 0;
   g.degrade = () => {
     const st = ++g.degradeStep, set = g.set || {};
@@ -236,6 +239,6 @@ export function createGfx(renderer, scene, camera) {
       p.needsUpdate = true;
     }
   };
-  g.render = (dt = 0.016) => { if (ultra) { const on = ultraOn; if (on) ultra.water.update(dt, sunDir, camera); ultra.water.mesh.visible = on; sea.visible = !on; } if (g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
+  g.render = (dt = 0.016) => { if (ultra) { const on = ultraOn; if (on) ultra.water.update(dt, sunDir, camera); ultra.water.mesh.visible = on; sea.visible = !on; } if (!g.postOff && g.set && !g.lite && (g.set.bloom || g.set.cine || ao.enabled)) { buildPass(!!g.set.bloom, !!g.set.cine); aberr.offset.multiplyScalar(Math.max(0, 1 - dt * 4)); composer.render(dt); } else renderer.render(scene, camera); }; // tanpa efek: langsung, lebih ringan
   return g;
 }

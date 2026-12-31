@@ -567,6 +567,14 @@ addEventListener('keydown', (ev) => {
   keys[ev.code] = true;
   const e = air.get(me.air), spec = mySpec();
   if (ev.code === 'Tab') showScore(true);
+  else if (/^F(6|7|8|9|10)$/.test(ev.code)) { ev.preventDefault(); // tombol diagnosa kinerja: matikan satu bagian, lihat FPS
+    const k = ev.code; let what = '', on;
+    if (k === 'F6') { on = world.toggleBuildings(); what = 'Gedung'; }
+    else if (k === 'F7') { on = world.toggleTrees(); what = 'Pohon'; }
+    else if (k === 'F8') { on = !fxMeshes[0].visible; fxMeshes.forEach((m) => { m.visible = on; }); what = 'Asap/api/uap'; }
+    else if (k === 'F9') { on = gfx.togglePost(); what = 'Efek pasca-proses (AO, bloom, SMAA)'; }
+    else { on = gfx.toggleShadows(); what = 'Bayangan'; }
+    notice(`${what}: ${on ? 'NYALA' : 'MATI'} — perhatikan FPS di kanan bawah`, 4); }
   else if (ev.code === 'KeyV') me.view = me.view === 'chase' ? 'cockpit' : 'chase';
   else if (ev.code === 'KeyC') { if (mouseAim()) aim.free = true; else look.yaw = look.pitch = 0; }
   else if (ev.code === 'KeyP') setPaused(true);
@@ -876,6 +884,7 @@ const puffTex = (() => { // tekstur gumpalan awan + normal palsu di kanal alfa/w
   x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); return t;
 })();
 const _quad = new THREE.PlaneGeometry(1, 1);
+const fxMeshes = [];
 function makePuffs(max, color, size, life, rise, grow, opacity, additive = false) {
   if (!FX_HQ) max = Math.ceil(max / 2);
   const geo = new THREE.InstancedBufferGeometry(); geo.index = _quad.index; geo.attributes.position = _quad.attributes.position; geo.attributes.uv = _quad.attributes.uv;
@@ -894,6 +903,7 @@ function makePuffs(max, color, size, life, rise, grow, opacity, additive = false
         float s = ${(size * 0.7).toFixed(2)} * (1.0 + age * ${grow.toFixed(2)}) * (0.8 + aSeed * 0.4);
         float r = aSeed * 6.28 + age * (aSeed - 0.5) * 0.6; vRot = vec2(cos(r), sin(r));
         vec4 mvPosition = modelViewMatrix * vec4(aOff + vec3(0.0, age * ${rise.toFixed(2)}, 0.0), 1.0);
+        if (-mvPosition.z < s * 1.2) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; } // gumpalan yang menempel di kamera tidak digambar: mencegah ratusan lapisan layar penuh
         mvPosition.xy += mat2(vRot.x, vRot.y, -vRot.y, vRot.x) * position.xy * s;
         vUv = uv; gl_Position = projectionMatrix * mvPosition;
         #include <logdepthbuf_vertex>
@@ -912,7 +922,7 @@ function makePuffs(max, color, size, life, rise, grow, opacity, additive = false
         #include <fog_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh);
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh); fxMeshes.push(mesh);
   return {
     add(p, t, jit = 0) { off[i0 * 3] = p.x + (Math.random() - 0.5) * jit; off[i0 * 3 + 1] = p.y + Math.random() * jit; off[i0 * 3 + 2] = p.z + (Math.random() - 0.5) * jit; birth[i0] = t; seed[i0] = Math.random(); i0 = (i0 + 1) % max; dirty = true; },
     update(t) { mat.uniforms.uT.value = t; if (gfx.sunDir) mat.uniforms.uSun.value.copy(gfx.sunDir); if (dirty) { geo.attributes.aOff.needsUpdate = geo.attributes.aBirth.needsUpdate = geo.attributes.aSeed.needsUpdate = true; dirty = false; } },
@@ -1523,7 +1533,7 @@ function frame(now) {
   effects(dt, tsec);
   snd.engine(spec, ctrl ? sim.thr : e ? e.d.th / 100 : 0.6, active ? curSpeed() : 0, active && !menuOpen, me.view === 'cockpit');
   if (!active || paused) snd.seeker(0);
-  world.detail = gfx.detail; world.treeMax = gfx.trees; world.updateDetail(dt, camera.position); world.animate(dt);
+  world.detail = gfx.detail; world.treeMax = gfx.trees; world.updateDetail(dt, camera.position); world.cullTrees(camera.position); world.animate(dt);
   readPad(performance.now());
   $('touch').classList.toggle('hidden', !(touchOn() && !menuOpen && me.role !== 'menu')); if (touchOn()) $('tThrFill').style.height = (sim.on ? sim.thr : touch.thr) * 100 + '%';
   fpsN++; fpsT += dt; if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsN = fpsT = 0; if (!menuOpen && !paused) { if (fps < 45 && gfx.dyn > 0.5) gfx.setDyn(gfx.dyn - 0.1); else if (fps > 58 && gfx.dyn < 1) gfx.setDyn(gfx.dyn + 0.05);
