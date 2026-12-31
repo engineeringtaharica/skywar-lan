@@ -567,9 +567,10 @@ addEventListener('keydown', (ev) => {
   keys[ev.code] = true;
   const e = air.get(me.air), spec = mySpec();
   if (ev.code === 'Tab') showScore(true);
-  else if (/^F(6|7|8|9|10)$/.test(ev.code)) { ev.preventDefault(); // tombol diagnosa kinerja: matikan satu bagian, lihat FPS
+  else if (/^F(2|6|7|8|9|10)$/.test(ev.code)) { ev.preventDefault(); // tombol diagnosa kinerja: matikan satu bagian, lihat FPS
     const k = ev.code; let what = '', on;
-    if (k === 'F6') { on = world.toggleBuildings(); what = 'Gedung'; }
+    if (k === 'F2') { on = world.toggleTexture(); what = 'Citra satelit peta'; }
+    else if (k === 'F6') { on = world.toggleBuildings(); what = 'Gedung'; }
     else if (k === 'F7') { on = world.toggleTrees(); what = 'Pohon'; }
     else if (k === 'F8') { on = !fxMeshes[0].visible; fxMeshes.forEach((m) => { m.visible = on; }); what = 'Asap/api/uap'; }
     else if (k === 'F9') { on = gfx.togglePost(); what = 'Efek pasca-proses (AO, bloom, SMAA)'; }

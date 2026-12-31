@@ -555,6 +555,13 @@ export function createWorld(scene) {
     if (++treeCull % 15) return;
     group.traverse((o) => { if (o.isInstancedMesh && o.boundingSphere && !o.userData.off) { _tc.copy(o.boundingSphere.center); o.visible = _tc.distanceTo(cam) - o.boundingSphere.radius < 3000; } });
   };
+  let texOff = false; const flatMat = new THREE.MeshLambertMaterial({ color: 0x8a9a7a });
+  w.toggleTexture = () => { // hanya bentuk ketinggian tanah, tanpa citra satelit
+    texOff = !texOff;
+    group.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.userData.bld) return;
+      if (texOff && o.material && o.material.map) { o.userData.mat0 = o.material; o.material = flatMat; } else if (!texOff && o.userData.mat0) { o.material = o.userData.mat0; delete o.userData.mat0; } });
+    detail.visible = !texOff; return !texOff;
+  };
   w.toggleBuildings = () => { let on; group.traverse((o) => { if (o.userData.bld) { o.visible = on = on ?? !o.visible; } }); return !!on; };
   w.toggleTrees = () => { let on; group.traverse((o) => { if (o.isInstancedMesh) { on = on ?? !!o.userData.off; o.userData.off = !on; o.visible = on; } }); return !!on; };
   w.solids = () => { const out = []; let built = 0; group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position) { if (!o.geometry.boundsTree && o.geometry.computeBoundsTree) { if (built++ > 0) return; o.geometry.computeBoundsTree(); } out.push(o); } }); return out; }; // BVH dibangun satu per panggilan: tidak ada jeda panjang
