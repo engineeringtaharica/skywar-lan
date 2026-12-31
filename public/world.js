@@ -99,6 +99,7 @@ const CLOUD_U = window.SKYWAR_CLOUDU = { t: { value: 0 }, amt: { value: 0.35 } }
 function groundDetail(m, fadeEdge) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.gdT = CLOUD_U.t; sh.uniforms.gdC = CLOUD_U.amt;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nbool gdWater = diffuseColor.b > diffuseColor.r * 1.08 && diffuseColor.b + 0.03 > diffuseColor.g;\nif (gdWater) normal = normalize(vNormal); // air di citra satelit (sungai, danau, laut dangkal): tanpa pola butiran');
     if (fadeEdge) sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n#ifdef USE_MAP\n{ vec2 e = min(vMapUv, 1.0 - vMapUv); diffuseColor.a *= smoothstep(0.0, 0.08, min(e.x, e.y)); }\n#endif');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNrm = normalize(mat3(modelMatrix) * objectNormal);');
@@ -110,7 +111,7 @@ float gdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f)
       .replace('#include <map_fragment>', `#include <map_fragment>
 { float gdD = distance(vWPos, cameraPosition), gdF = 1.0 - smoothstep(500.0, 3000.0, gdD);
   float steep = smoothstep(0.3, 0.65, 1.0 - clamp(vWNrm.y, 0.0, 1.0));
-  if (gdF > 0.0 || steep > 0.0) { // derau hanya dihitung bila terlihat (dekat kamera / lereng curam)
+  if ((gdF > 0.0 || steep > 0.0) && !(diffuseColor.b > diffuseColor.r * 1.08 && diffuseColor.b + 0.03 > diffuseColor.g)) { // derau hanya dihitung bila terlihat (dekat kamera / lereng curam)
     float n1 = gdN(vWPos.xz * 0.4), n3 = gdF > 0.0 ? gdN(vWPos.xz * 2.1) : 0.5;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.44, 0.40) * (0.8 + 0.4 * n1), steep * 0.65);
     diffuseColor.rgb *= mix(1.0, 0.86 + 0.16 * n1 + 0.12 * (n3 - 0.5), gdF);
@@ -549,6 +550,6 @@ export function createWorld(scene) {
     if (token === w.token) progress(ok ? '' : 'Bangunan tidak tersedia (sumber OpenStreetMap tidak dapat dihubungi).', true);
   };
   // Permukaan padat (tanah, gedung) untuk raycast cepat three-mesh-bvh; pohon & air tidak ikut
-  w.solids = () => { const out = []; group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position) { if (!o.geometry.boundsTree && o.geometry.computeBoundsTree) o.geometry.computeBoundsTree(); out.push(o); } }); return out; };
+  w.solids = () => { const out = []; let built = 0; group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position) { if (!o.geometry.boundsTree && o.geometry.computeBoundsTree) { if (built++ > 0) return; o.geometry.computeBoundsTree(); } out.push(o); } }); return out; }; // BVH dibangun satu per panggilan: tidak ada jeda panjang
   return w;
 }

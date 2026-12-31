@@ -102,8 +102,7 @@ export function createGfx(renderer, scene, camera) {
         float dist = length(vV); gDist = dist; float fade = clamp(1.0 - dist / 9000.0, 0.08, 1.0); // jauh: gelombang diratakan agar tidak berkedip
         vec2 p = vW.xz; vec3 g = vec3(0.0);
         g += wave(p, normalize(vec2(1.0, 0.3)), 90.0, 0.9, 6.0); g += wave(p, normalize(vec2(-0.4, 1.0)), 47.0, 0.45, 4.6);
-        g += wave(p, normalize(vec2(0.8, -0.7)), 23.0, 0.2, 3.3); g += wave(p, normalize(vec2(-1.0, -0.2)), 11.0, 0.08, 2.4); g += wave(p, normalize(vec2(0.2, 1.0)), 5.3, 0.035, 1.6);
-        vec3 n = normalize(vec3(-g.x * fade, 1.0, -g.y * fade));
+        vec3 n = normalize(vec3(-g.x * fade * 0.35, 1.0, -g.y * fade * 0.35)); // hanya alun panjang yang halus: tanpa pola riak berulang
         vec3 v = normalize(vV), l = normalize(seaSun);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 deep = seaCol * (0.55 + 0.45 * max(l.y, 0.0)), shallow = seaCol * 1.7 + vec3(0.0, 0.05, 0.05);
@@ -111,10 +110,9 @@ export function createGfx(renderer, scene, camera) {
         col = mix(col, seaSky, fres);
         float spec = pow(max(dot(reflect(-l, n), v), 0.0), 220.0) * 6.0 + pow(max(dot(reflect(-l, n), v), 0.0), 20.0) * 0.25;
         col += vec3(1.0, 0.92, 0.75) * spec * seaSunI;
-        col += vec3(0.8) * smoothstep(1.05, 1.45, g.z) * clamp(1.0 - dist / 700.0, 0.0, 1.0) * 0.35; // buih hanya dekat kamera
         // di dalam peta: air setengah tembus, warna citra satelit (dangkal terang, dalam gelap) terlihat di bawahnya
         vec2 e2 = min(vW.xz - seaBox.xy, seaBox.zw - vW.xz); float inMap = smoothstep(0.0, 600.0, min(e2.x, e2.y));
-        float alpha = mix(1.0, clamp(0.38 + fres * 0.6 + spec * 0.3, 0.0, 1.0), inMap);
+        float alpha = mix(1.0, clamp(0.18 + fres * 0.55 + spec * 0.3, 0.0, 1.0), inMap); // di dalam peta warna air citra satelit yang dominan
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -179,7 +177,7 @@ export function createGfx(renderer, scene, camera) {
     sky.visible = !wx.night; scene.background = wx.night ? new THREE.Color(0x0b1220) : null; // langit malam gelap
     g.lite = !!q.lite; g.px = Math.min(devicePixelRatio, q.px); g.dyn = 1; renderer.setPixelRatio(g.px); g.resize(W, H);
     ultraOn = !g.lite && set.quality === 'ultra'; 
-    if (ultraOn && !ultra && !ultraLoading) { ultraLoading = true; import('./ultra.js').then((m) => { try { ultra = { water: m.createWater(scene, waterNormal(), !!scene.fog) }; passKey = ''; /* awan takram dilepas: terlalu gelap & berat */ } catch (e) { console.warn('[ultra] gagal dimuat:', e); } }).catch((e) => console.warn('[ultra]', e)); }
+    if (false) { ultraLoading = true; import('./ultra.js').then((m) => { try { ultra = { water: m.createWater(scene, waterNormal(), !!scene.fog) }; passKey = ''; /* awan takram dilepas: terlalu gelap & berat */ } catch (e) { console.warn('[ultra] gagal dimuat:', e); } }).catch((e) => console.warn('[ultra]', e)); }
     g.trees = q.trees || 0; ao.enabled = !g.lite && (set.quality === 'tinggi' || set.quality === 'ultra'); bloom.enabled = !g.lite && !!set.bloom; grade.enabled = !g.lite && !!set.cine; g.detail = q.detail;
     sea.material.color.set(wx.elev < 10 ? 0x3a2f3a : wx.rain ? 0x21343f : 0x0e3f5c);
     sunDir.setFromSphericalCoords(1, (90 - wx.elev) * Math.PI / 180, window.SKYWAR_TOD === 'sore' ? -1.2 : window.SKYWAR_TOD === 'pagi' ? 1.6 : 2.2); // arah matahari dari pengaturan sesi

@@ -12,7 +12,7 @@ import { buildGround } from './ground.js';
 import * as hangar from './hangar.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast; // raycast cepat dengan BVH
-const bulletRay = new THREE.Raycaster(); bulletRay.firstHitOnly = true;
+const bulletRay = (() => { const r = new THREE.Raycaster(); r.firstHitOnly = true; return r; })(), _unusedRay = new THREE.Raycaster(); bulletRay.firstHitOnly = true;
 let solids = [], solidsAt = 0;
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -927,7 +927,7 @@ const darkFx = makePuffs(1200, 0x3b3733, 18, 7, 7, 0.8, 0.65); // asap hitam led
 let fxT = 0;
 const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); m.visible = false; scene.add(m); return m; })();
-let hfN = 0, hfT = performance.now(); const fpsEl = document.createElement('div'); fpsEl.id = 'fpsHud'; document.body.appendChild(fpsEl); renderer.info.autoReset = false;
+let jsMs = 0, rMs = 0, hfN = 0, hfT = performance.now(); const fpsEl = document.createElement('div'); fpsEl.id = 'fpsHud'; document.body.appendChild(fpsEl); renderer.info.autoReset = false;
 function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
 const FL_MAX = 120, flares = [];
 const flGeo = new THREE.BufferGeometry(); flGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FL_MAX * 3), 3));
@@ -967,7 +967,7 @@ function effects(dt, t) {
   for (let i = tracers.length - 1; i >= 0; i--) {
     const b = tracers[i]; b.life -= dt;
     const stepLen = b.v.length() * dt;
-    if (solids.length && b.p.distanceToSquared(camera.position) < 9e6) { // titik tumbukan tepat (BVH), lalu debu & percikan api
+    if (solids.length && b.p.y < world.height(b.p.x, b.p.z) + 320 && b.p.distanceToSquared(camera.position) < 9e6) { // hanya peluru dekat tanah/gedung // titik tumbukan tepat (BVH), lalu debu & percikan api
       bulletRay.set(b.p, _c.copy(b.v).divideScalar(stepLen / dt)); bulletRay.far = stepLen;
       const hit = bulletRay.intersectObjects(solids, false)[0];
       if (hit) {
@@ -1435,7 +1435,7 @@ function drawHUD(dt, tsec) {
 const camQ = new Quat(), _off = new V3(), camVel = new V3(), focus = new V3(), camPos = new V3(), _eul = new THREE.Euler();
 let last = performance.now();
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); const tA = performance.now();
   const dt = Math.min(0.05, (now - last) / 1000), tsec = now / 1000; last = now;
   if (dt <= 0) return;
   const spec = mySpec(), e = air.get(me.air), active = me.role !== 'menu' && !me.dead && !!spec;
@@ -1459,7 +1459,7 @@ function frame(now) {
       o.mesh.position.lerp(_a, 1 - Math.exp(-14 * dt)); o.mesh.quaternion.slerp(o.q, 1 - Math.exp(-12 * dt));
     }
     o.mesh.visible = !!o.d.al && !(mine && (me.view === 'cockpit' || me.dead));
-    o.mesh.scale.setScalar(mine || !settings.bigFar || o.d.bt === 3 ? 1 : clamp(o.mesh.position.distanceTo(camera.position) / 450, 1, 6)); // hanya pesawat yang diperbesar dari jauh; dinosaurus & meriam tetap ukuran asli
+    o.mesh.scale.setScalar(mine || !settings.bigFar || o.d.bt === 3 ? 1 : clamp(o.mesh.position.distanceTo(camera.position) / 1200, 1, 2.5)); // hanya pesawat yang diperbesar dari jauh; dinosaurus & meriam tetap ukuran asli
     if (o.mesh.userData.mixer && o.mesh.visible) o.mesh.userData.mixer.update(dt * (o.d.s > 0 || !ALL[o.plane].walk ? 1 : 0.3)); // animasi dinosaurus
     const th = mine && ctrl ? sim.thr : o.d.th / 100;
     if (o.mesh.userData.setLod) o.mesh.userData.setLod(id !== me.air && o.mesh.position.distanceToSquared(camera.position) > (aim.zoom ? 9e6 : 6.4e5)); // jauh: model ringan
@@ -1532,10 +1532,10 @@ function frame(now) {
     const gy = world.height(sim.p.x, sim.p.z), agl = sim.p.y - gy; blob.visible = agl < 80;
     if (blob.visible) { blob.position.set(sim.p.x, gy + 0.25, sim.p.z); const vs = (PLANES[selPlane] || {}).vis || {}, s = (vs.span || vs.len || 11) * (1 + agl / 60); blob.scale.set(s, s, 1); blob.material.opacity = 0.5 * (1 - agl / 80); }
   } else blob.visible = false;
-  renderer.info.reset(); gfx.render();
+  const tB = performance.now(); renderer.info.reset(); gfx.render(); const tC = performance.now(); jsMs = jsMs * 0.9 + (tB - tA) * 0.1; rMs = rMs * 0.9 + (tC - tB) * 0.1;
   { // penghitung FPS di pojok kanan bawah (+ jumlah langkah gambar & segitiga untuk diagnosa)
     const nowF = performance.now(); hfN++; if (nowF - hfT > 500) { const f = Math.round(hfN * 1000 / (nowF - hfT)); hfN = 0; hfT = nowF; const i = renderer.info.render;
-      fpsEl.textContent = `${f} FPS · ${i.calls} gambar · ${(i.triangles / 1e6).toFixed(2)} jt segitiga`; fpsEl.style.color = f >= 45 ? '#6ee7a0' : f >= 25 ? '#f6c453' : '#ff6b5e'; }
+      fpsEl.textContent = `${f} FPS · ${i.calls} gambar · ${(i.triangles / 1e6).toFixed(2)} jt segitiga · logika ${jsMs.toFixed(0)} ms · gambar ${rMs.toFixed(0)} ms`; fpsEl.style.color = f >= 45 ? '#6ee7a0' : f >= 25 ? '#f6c453' : '#ff6b5e'; }
   }
   drawHUD(dt, tsec);
 }
