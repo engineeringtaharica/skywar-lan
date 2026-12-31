@@ -162,6 +162,16 @@ export function createGfx(renderer, scene, camera) {
 
   const g = { sunDir, weather: WEATHER.cerah, set: null, flash: 1 };
   let W = 1, H = 1;
+  // turunkan grafis otomatis bila kartu grafis tidak sanggup (dipanggil game saat FPS tetap rendah walau resolusi sudah minimum)
+  g.degradeStep = 0;
+  g.degrade = () => {
+    const st = ++g.degradeStep, set = g.set || {};
+    if (st === 1 && ao.enabled) { ao.enabled = false; passKey = ''; return 'bayangan kontak (AO) dimatikan'; }
+    if (st <= 2 && (set.bloom || set.cine)) { g.degradeStep = 2; set.bloom = false; set.cine = false; passKey = ''; return 'bloom & warna sinematik dimatikan'; }
+    if (st <= 3 && sun.castShadow) { g.degradeStep = 3; sun.castShadow = false; renderer.shadowMap.enabled = false; scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); }); return 'bayangan dimatikan'; }
+    if (st <= 4) { g.degradeStep = 4; g.detail = [Math.min(1, (g.detail || [0])[0] | 0), 0]; return 'citra tajam dikurangi'; }
+    return '';
+  };
   g.resize = (w, h) => { W = w; H = h; renderer.setSize(w, h, false); composer.setSize(w, h, false); };
   g.shake = (k) => { aberr.offset.set(0.004 * k, 0.003 * k); }; // dipanggil dari game saat ledakan dekat/terkena
 

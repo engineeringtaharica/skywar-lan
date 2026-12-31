@@ -927,7 +927,7 @@ const darkFx = makePuffs(1200, 0x3b3733, 18, 7, 7, 0.8, 0.65); // asap hitam led
 let fxT = 0;
 const blob = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); m.visible = false; scene.add(m); return m; })();
-let jsMs = 0, rMs = 0, hfN = 0, hfT = performance.now(); const fpsEl = document.createElement('div'); fpsEl.id = 'fpsHud'; document.body.appendChild(fpsEl); renderer.info.autoReset = false;
+let lowN = 0, jsMs = 0, rMs = 0, hfN = 0, hfT = performance.now(); const fpsEl = document.createElement('div'); fpsEl.id = 'fpsHud'; document.body.appendChild(fpsEl); renderer.info.autoReset = false;
 function puff(p, t, jit = 0) { smokeFx.add(p, t, jit); }
 const FL_MAX = 120, flares = [];
 const flGeo = new THREE.BufferGeometry(); flGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FL_MAX * 3), 3));
@@ -1526,7 +1526,9 @@ function frame(now) {
   world.detail = gfx.detail; world.treeMax = gfx.trees; world.updateDetail(dt, camera.position); world.animate(dt);
   readPad(performance.now());
   $('touch').classList.toggle('hidden', !(touchOn() && !menuOpen && me.role !== 'menu')); if (touchOn()) $('tThrFill').style.height = (sim.on ? sim.thr : touch.thr) * 100 + '%';
-  fpsN++; fpsT += dt; if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsN = fpsT = 0; if (!menuOpen && !paused) { if (fps < 45 && gfx.dyn > 0.5) gfx.setDyn(gfx.dyn - 0.1); else if (fps > 58 && gfx.dyn < 1) gfx.setDyn(gfx.dyn + 0.05); } } // resolusi otomatis
+  fpsN++; fpsT += dt; if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsN = fpsT = 0; if (!menuOpen && !paused) { if (fps < 45 && gfx.dyn > 0.5) gfx.setDyn(gfx.dyn - 0.1); else if (fps > 58 && gfx.dyn < 1) gfx.setDyn(gfx.dyn + 0.05);
+      // resolusi sudah minimum tapi masih < 25 FPS dan prosesor tidak sibuk → kartu grafis kewalahan: matikan efek satu per satu
+      if (fps < 25 && gfx.dyn <= 0.55 && jsMs + rMs < 30 && gfx.degrade) { lowN++; if (lowN >= 2) { lowN = 0; const what = gfx.degrade(); if (what) notice('Grafis diturunkan otomatis: ' + what, 4); } } else lowN = 0; } } // resolusi otomatis
   gfx.update(dt, focus, camVel);
   if (sim.on && !me.dead) { // bayangan kontak lembut di bawah pesawat saat terbang rendah / mendarat
     const gy = world.height(sim.p.x, sim.p.z), agl = sim.p.y - gy; blob.visible = agl < 80;
